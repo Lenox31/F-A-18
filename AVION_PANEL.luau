@@ -1,6 +1,5 @@
 --[[
-Panneau avion -> Build a Boat for Treasure. Remplace AVION_ASSIST.luau.
-Lancer :  loadstring(readfile("AVION_PANEL.luau"))()
+Fenetre du F/A-18 -> Build a Boat for Treasure. L'onglet Build est rempli par AUTOBUILD.luau : lancer LANCER.luau pour avoir tout.
 Maj droite : afficher ou cacher. Glisser l'en-tete pour deplacer. Les reglages sont gardes dans AVION_PANEL_reglages.json.
 L'allegement passe par le PropertiesTool du jeu ; si l'avion est deja lance, il est fait en local. Le reste est local.
 Relancer le script l'arrete proprement avant de le redemarrer.
@@ -53,10 +52,10 @@ local function connect(signal, callback)
 	connections[#connections + 1] = c
 	return c
 end
-local setStatus = function(_) end          -- branche plus bas sur l'interface
-local function say(text)
+local setStatus = function(_, _) end          -- branche plus bas sur l'interface
+local function say(text, kind)
 	env.PlaneAssistStatus = text
-	setStatus(text)
+	setStatus(text, kind)
 end
 
 local function folder()
@@ -412,9 +411,9 @@ local function gearSound(plane, up)
 end
 local function moveGear(up)          -- renvoie faux si le train ne peut pas bouger
 	local plane = gearPlane
-	if not gearReady(plane) then say("Pas de train motoris\u{00E9} sur cet avion") return false end
+	if not gearReady(plane) then say("This plane has no powered landing gear", "bad") return false end
 	if up and plane.seat.VehicleSeat.AssemblyLinearVelocity.Magnitude < CONFIG.GEAR_MIN_SPEED then
-		say("Train : prends d'abord de la vitesse")
+		say("Landing gear: gain some speed first", "warn")
 		return false
 	end
 	inputBulk:Fire(player.UserId, { { plane.switches[1], true, false, false, player.Character, true, true, true, up } })
@@ -441,18 +440,18 @@ end
 -- sons publics de la bibliotheque Roblox, charges et mesures le 29/12/2026
 -- couche : { numero du son, volume, vitesse de lecture, quand : "vol" = moteur tournant, "post" = reacteur allume, "vite" = monte avec la vitesse }
 local MIXES = {
-	{ "Postcombustion", { 118937523258234, 1.0, 0.94, "post" }, { 118937523258234, 0.7, 0.86, "post" }, { 129023216179361, 0.35, 0.9, "vol" }, { 9256552196, 0.2, 0.95, "vite" } },
-	{ "Plein gaz", { 80026122002509, 0.7, 0.95, "post" }, { 118937523258234, 0.8, 0.88, "post" }, { 129023216179361, 0.3, 0.9, "vol" } },
-	{ "Chasseur, arri\u{00E8}re", { 118423475822395, 0.8, 0.97, "post" }, { 86419250162498, 0.6, 0.92, "post" }, { 128358172117034, 0.3, 1, "vol" } },
-	{ "Souffle grave", { 83759823232857, 0.8, 0.8, "post" }, { 118937523258234, 0.8, 0.8, "post" }, { 129023216179361, 0.25, 0.85, "vol" } },
-	{ "Rugissement", { 134867975503106, 0.55, 0.9, "post" }, { 88189724949808, 0.8, 0.9, "post" }, { 9256552196, 0.35, 0.95, "vite" }, { 129023216179361, 0.3, 0.9, "vol" } },
-	{ "F-18 simple", { 86419250162498, 0.9, 0.95, "post" }, { 129023216179361, 0.5, 0.9, "vol" }, { 9256552196, 0.35, 1, "vite" } },
+	{ "Afterburner", { 118937523258234, 1.0, 0.94, "post" }, { 118937523258234, 0.7, 0.86, "post" }, { 129023216179361, 0.35, 0.9, "vol" }, { 9256552196, 0.2, 0.95, "vite" } },
+	{ "Full throttle", { 80026122002509, 0.7, 0.95, "post" }, { 118937523258234, 0.8, 0.88, "post" }, { 129023216179361, 0.3, 0.9, "vol" } },
+	{ "Fighter, from behind", { 118423475822395, 0.8, 0.97, "post" }, { 86419250162498, 0.6, 0.92, "post" }, { 128358172117034, 0.3, 1, "vol" } },
+	{ "Deep rumble", { 83759823232857, 0.8, 0.8, "post" }, { 118937523258234, 0.8, 0.8, "post" }, { 129023216179361, 0.25, 0.85, "vol" } },
+	{ "Roar", { 134867975503106, 0.55, 0.9, "post" }, { 88189724949808, 0.8, 0.9, "post" }, { 9256552196, 0.35, 0.95, "vite" }, { 129023216179361, 0.3, 0.9, "vol" } },
+	{ "Simple F-18", { 86419250162498, 0.9, 0.95, "post" }, { 129023216179361, 0.5, 0.9, "vol" }, { 9256552196, 0.35, 1, "vite" } },
 }
 -- un fichier AVION_SON.mp3, .ogg ou .wav pose dans le dossier de MacSploit devient un choix de plus
 for _, extension in ipairs({ "mp3", "ogg", "wav" }) do
 	local file = "AVION_SON." .. extension
 	local ok, asset = pcall(function() return isfile(file) and getcustomasset(file) end)
-	if ok and asset then table.insert(MIXES, { "Mon fichier", { asset, 1, 1, "post" }, { asset, 0.3, 0.8, "vol" } }) break end
+	if ok and asset then table.insert(MIXES, { "My own file", { asset, 1, 1, "post" }, { asset, 0.3, 0.8, "vol" } }) break end
 end
 local NOZZLES = { Vector3.new(1.5, -0.3, 46.8), Vector3.new(-1.5, -0.3, 46.8) }          -- tuyeres, repere du siege
 local rigs = {}          -- siege -> effets
@@ -874,28 +873,30 @@ local function buildPanel()
 	local function animate(o, properties) TweenService:Create(o, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), properties):Play() end
 	local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
 	local PAGES = {
-		{ "Vol", {
-			{ "BOOST", "Vitesse r\u{00E9}glable", "Coup\u{00E9} : vitesse d'origine du jeu" },
-			{ "AEROBATIC", "Vol acrobatique", "Q D : roulis   Z S : tangage" },
-			{ "CAMERA_ROLL", "Cam\u{00E9}ra inclin\u{00E9}e", "Suit les tonneaux de l'avion" },
-			{ "AUTO_LEVEL", "Remise \u{00E0} plat", "Au rel\u{00E2}chement des commandes" },
-			{ "GEAR_UP", "Train rentr\u{00E9}", "Touche G" },
+		{ "Flight", {
+			{ "BOOST", "Custom speed", "Off: the game's original speed" },
+			{ "AEROBATIC", "Aerobatic flight", "A D (Q D): roll   W S (Z S): pitch" },
+			{ "CAMERA_ROLL", "Tilting camera", "Follows the plane's rolls" },
+			{ "AUTO_LEVEL", "Auto level", "When you release the controls" },
+			{ "GEAR_UP", "Landing gear up", "G key" },
 		} },
-		{ "Syst\u{00E8}me", {
-			{ "LIGHTEN", "All\u{00E8}gement automatique", "N\u{00E9}cessaire pour d\u{00E9}coller" },
-			{ "INFINITE_FUEL", "Carburant illimit\u{00E9}", "R\u{00E9}servoir maintenu plein" },
-			{ "INVINCIBLE", "Vol sans contact", "Traverse les obstacles" },
-			{ "GUN", "Canon M61", "Clic gauche, tir au viseur" },
+		{ "Systems", {
+			{ "LIGHTEN", "Automatic weight reduction", "Required to take off" },
+			{ "INFINITE_FUEL", "Unlimited fuel", "Keeps the tank full" },
+			{ "INVINCIBLE", "No collisions", "Fly through obstacles" },
+			{ "GUN", "M61 cannon", "Left click to fire at the sight" },
 		} },
-		{ "Rendu", {
-			{ "PILOT_VIEW", "Vue pilote", "Premi\u{00E8}re personne, face au HUD" },
-			{ "JET_SOUND", "Son du r\u{00E9}acteur", "Remplace le bruit d'origine" },
-			{ "JET_FX", "Postcombustion", "Flammes \u{00E0} la place de la tra\u{00EE}n\u{00E9}e" },
-			{ "DAYLIGHT", "Lumi\u{00E8}re de jour", "Visible par toi seul" },
+		{ "Visuals", {
+			{ "PILOT_VIEW", "Pilot view", "First person, facing the HUD" },
+			{ "JET_SOUND", "Jet engine sound", "Replaces the original noise" },
+			{ "JET_FX", "Afterburner", "Flames instead of the rocket trail" },
+			{ "DAYLIGHT", "Daylight", "Only you can see it" },
 		} },
 	}
 
-	local WIDTH, HEIGHT, ROW, TABS_Y = 388, 590, 52, 156
+	local WIDTH, ROW, CONTENT_Y = 388, 52, 134
+	local HEIGHTS, FOLDED = { 688, 590, 590, 590 }, { 82, 200, 200, 200 }          -- par onglet ; replie, le vol garde ses mesures
+	local current, folded = 1, false
 	local function box(parent, name, x,y,w,h, color, alpha, radius, clickable)
 		local o = plain(clickable and "TextButton" or "Frame", {
 			Name = name, Position = pos(x,y), Size = pos(w,h),
@@ -931,11 +932,11 @@ local function buildPanel()
 	-- Verre fume et reflet oblique
 	local gui = make("ScreenGui", { Name = "PlanePanel", ResetOnSpawn = false, IgnoreGuiInset = true,
 		DisplayOrder = 50, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
-	local card = box(gui, "Cockpit", 0,0,WIDTH,HEIGHT, C.knob, 0.055, 18)
+	local card = box(gui, "Cockpit", 0,0,WIDTH,HEIGHTS[1], C.knob, 0.055, 18)
 	card.Active, card.ClipsDescendants = true, true
 	shine(card, 67, colors(rgb(39,61,79),rgb(18,33,48),rgb(11,21,34),rgb(16,28,42)), fades(0,0.02,0))
 	shine(edge(card,C.knob,0.1), 56, colors(C.text,C.accent,C.dim,C.text), fades(0.1,0.68,0.86,0.5))
-	local glass = box(card, "Reflet", 0,0,WIDTH,HEIGHT, C.knob, 0,18)
+	local glass = box(card, "Reflet", 0,0,WIDTH,HEIGHTS[1], C.knob, 0,18)
 	glass.Size = UDim2.fromScale(1,1)
 	shine(glass, 32, colors(C.text,C.dim), fades(0.94,0.98,0.91,0.997,1,1,0.97))
 	beam(card,28,1,240,C.accent)
@@ -947,7 +948,7 @@ local function buildPanel()
 		stripe.Rotation = 24
 	end
 	caption(header,"F/A-18",55,11,101,34,24,C.text,BOLD)
-	caption(header,"COMMANDES DE VOL",158,15,165,26,12,C.dim,BOLD)
+	caption(header,"BUILD AND FLIGHT",158,15,165,26,12,C.dim,BOLD)
 	local dot = box(header,"Etat",21,58,7,7,C.dim,0,4)
 	local statusLabel = fit(caption(header,"",37,42,291,38,14,C.text,REGULAR),14)
 	local fold = box(card,"Repli",338,17,32,32,C.field,0.25,10,true)
@@ -956,16 +957,22 @@ local function buildPanel()
 	box(fold,"Moins",9,15,14,2,C.text,0,1)
 	local foldBar = box(fold,"Plus",15,9,2,14,C.text,0,1)
 	foldBar.Visible = false
-	setStatus = function(text)
-		statusLabel.Text = text
-		dot.BackgroundColor3 = text:find("^Avion pr") and C.good or (text:find("^Erreur") or text:find("ne passe pas")) and C.bad or text:find("^Actif") and C.dim or C.warn
+	-- une seule ligne d'etat : celle de la construction sur son onglet ou tant qu'elle travaille, sinon celle de l'avion
+	local STATUS_COLORS = { good = C.good, bad = C.bad, warn = C.warn, work = C.warn }
+	local planeStatus, buildStatus = { "", "idle" }, { "Autobuild is not loaded", "idle" }
+	local function drawStatus()
+		local shown = (current == 1 or env.AutobuildBusy) and buildStatus or planeStatus
+		statusLabel.Text = shown[1]
+		dot.BackgroundColor3 = STATUS_COLORS[shown[2]] or C.dim
 	end
+	setStatus = function(text, kind) planeStatus = { text, kind } drawStatus() end
+	local function setBuildStatus(text, kind) buildStatus = { text, kind } drawStatus() end
 
-	local instruments = box(card,"Mesures",14,82,360,62,C.dark,0.14,12)
+	local instruments = box(card,"Mesures",14,CONTENT_Y,360,62,C.dark,0.14,12)
 	edge(instruments,C.dim,0.81)
 	beam(instruments,15,0,330,C.accent)
 	local readings = {}
-	for i, name in ipairs({"VITESSE","ALTITUDE","CARBURANT"}) do
+	for i, name in ipairs({"SPEED","ALTITUDE","FUEL"}) do
 		local x = (i-1)*120
 		if i > 1 then box(instruments,"Separation",x,13,1,36,C.dim,0.79) end
 		caption(instruments,name,x+4,7,112,16,11,C.dim,BOLD,CENTER)
@@ -973,17 +980,25 @@ local function buildPanel()
 	end
 
 	local pages, tabs = {}, {}
-	local nav = box(card,"Navigation",14,160,360,40,C.dark,0.32,11)
-	local selected = box(nav,"Selection",3,3,118,34,C.accent,0.8,9)
+	local TAB = 88.5
+	local nav = box(card,"Navigation",14,84,360,40,C.dark,0.32,11)
+	local selected = box(nav,"Selection",3,3,TAB,34,C.accent,0.8,9)
 	edge(selected,C.accent,0.59)
-	beam(selected,10,33,98,C.accent)
+	beam(selected,10,33,TAB-20,C.accent)
+	local place          -- defini plus bas
+	local function resize() animate(card, { Size = pos(WIDTH, (folded and FOLDED or HEIGHTS)[current]) }) end
 	local function showPage(index)
 		if not pages[index] then return end
+		current = index
+		instruments.Visible = index > 1
+		drawStatus()
+		resize()
+		place(card.Position.X.Offset, card.Position.Y.Offset)
 		for i, page in ipairs(pages) do
 			page.Visible = i == index
 			tabs[i].TextColor3 = i == index and C.accent or C.dim
 		end
-		animate(selected,{Position = pos(3+(index-1)*118,3)})
+		animate(selected,{Position = pos(3+(index-1)*TAB,3)})
 	end
 	local toggles, onChange = {}, function() end
 	local restoreActions = { INVINCIBLE = function(on) if not on then restoreTouch() end end, DAYLIGHT = setDaylight }
@@ -1002,14 +1017,19 @@ local function buildPanel()
 		saveSettings()
 	end
 
-	for i, definition in ipairs(PAGES) do
-		local tab = box(nav,"Onglet",3+(i-1)*118,3,118,34,C.text,1,9,true)
+	local function addTab(i, name, page)
+		local tab = box(nav,"Onglet",3+(i-1)*TAB,3,TAB,34,C.text,1,9,true)
 		hover(tab,1,0.94)
-		tabs[i] = caption(tab,definition[1],0,0,118,34,15,C.dim,BOLD,CENTER)
+		tabs[i] = caption(tab,name,0,0,TAB,34,15,C.dim,BOLD,CENTER)
 		tab.Activated:Connect(function() showPage(i) end)
-		local page = box(card,definition[1],14,209,360,327,C.dark,1)
 		page.Visible = false
 		pages[i] = page
+	end
+	local buildPage = box(card,"Build",0,CONTENT_Y,WIDTH,500,C.dark,1)          -- rempli par AUTOBUILD.luau
+	addTab(1, "Build", buildPage)
+	for i, definition in ipairs(PAGES) do
+		local page = box(card,definition[1],14,205,360,327,C.dark,1)
+		addTab(i + 1, definition[1], page)
 		for n, row in ipairs(definition[2]) do
 			local key = row[1]
 			local button = box(page,key,0,(n-1)*ROW,360,ROW,C.text,1,9,true)
@@ -1027,8 +1047,8 @@ local function buildPanel()
 		end
 	end
 
-	local slider = box(pages[1],"Vitesse",0,263,360,62,C.dark,0.34,11,true)
-	caption(slider,"Vitesse cible",14,5,220,25,14,C.dim)
+	local slider = box(pages[2],"Vitesse",0,263,360,62,C.dark,0.34,11,true)
+	caption(slider,"Target speed",14,5,220,25,14,C.dim)
 	local speedText = caption(slider,"",238,5,108,25,18,C.text,BOLD,RIGHT)
 	local rail = box(slider,"Rail",17,41,326,5,C.track,0,3)
 	local fill = box(rail,"Niveau",0,0,0,5,C.accent,0,3)
@@ -1052,11 +1072,11 @@ local function buildPanel()
 		drawSpeed()
 	end
 
-	local note = box(pages[2],"Conseil",0,222,360,88,C.dark,0.36,12)
-	caption(note,"AVANT LE D\u{00C9}COLLAGE",16,9,328,20,12,C.accent,BOLD)
-	caption(note,"Attends que le panneau indique \u{00AB} Avion pr\u{00EA}t \u{00BB}\navant de lancer l'avion.",16,31,328,45,14,C.text,REGULAR)
-	local audio = box(pages[3],"Profil",0,222,360,88,C.dark,0.36,12)
-	caption(audio,"PROFIL SONORE",16,8,328,20,12,C.dim,BOLD,CENTER)
+	local note = box(pages[3],"Conseil",0,222,360,88,C.dark,0.36,12)
+	caption(note,"BEFORE TAKEOFF",16,9,328,20,12,C.accent,BOLD)
+	caption(note,"Wait until the panel says \u{201C}Plane ready\u{201D}\nbefore you launch the plane.",16,31,328,45,14,C.text,REGULAR)
+	local audio = box(pages[4],"Profil",0,222,360,88,C.dark,0.36,12)
+	caption(audio,"SOUND PROFILE",16,8,328,20,12,C.dim,BOLD,CENTER)
 	local mixText = fit(caption(audio,"",60,32,240,40,17,C.text,BOLD,CENTER),17)
 	local function setMix(index)
 		CONFIG.SOUND_MIX = (index - 1) % #MIXES + 1
@@ -1074,23 +1094,25 @@ local function buildPanel()
 		end
 		b.Activated:Connect(function() setMix(CONFIG.SOUND_MIX + step) end)
 	end
-	box(card,"Filet",18,542,352,1,C.dim,0.83)
-	local keycap = box(card,"Raccourci",20,554,82,24,C.field,0.4,6)
+	local footer = box(card,"Pied",0,0,WIDTH,48,C.dark,1)
+	footer.AnchorPoint, footer.Position = Vector2.new(0,1), UDim2.new(0,0,1,0)
+	box(footer,"Filet",18,0,352,1,C.dim,0.83)
+	local keycap = box(footer,"Raccourci",20,12,82,24,C.field,0.4,6)
 	edge(keycap,C.dim,0.72)
-	caption(keycap,"Maj droite",0,0,82,24,13,C.text,MEDIUM,CENTER)
-	caption(card,"Masquer",112,552,94,28,13,C.dim)
-	local stop = box(card,"Arret",246,550,124,32,C.bad,0.92,9,true)
+	caption(keycap,"Right Shift",0,0,82,24,13,C.text,MEDIUM,CENTER)
+	caption(footer,"Hide or show",112,10,94,28,13,C.dim)
+	local stop = box(footer,"Arret",246,8,124,32,C.bad,0.92,9,true)
 	edge(stop,C.bad,0.7)
 	hover(stop,0.92,0.8)
 	box(stop,"Carre",13,12,8,8,C.bad,0,2)
-	caption(stop,"Tout arr\u{00EA}ter",29,0,92,32,14,C.bad,BOLD)
+	caption(stop,"Stop all",29,0,92,32,14,C.bad,BOLD)
 
-	local function place(x,y)
+	place = function(x,y)
 		local viewport = gui.AbsoluteSize
 		if viewport.X <= 0 or viewport.Y <= 0 then return end
-		local s = math.clamp(math.min((viewport.X-24)/WIDTH,(viewport.Y-24)/HEIGHT),0.01,1)
+		local s = math.clamp(math.min((viewport.X-24)/WIDTH,(viewport.Y-24)/HEIGHTS[1]),0.01,1)          -- l'onglet le plus haut doit tenir
 		scale.Scale = s
-		local right, bottom = viewport.X-WIDTH*s-12, viewport.Y-HEIGHT*s-12
+		local right, bottom = viewport.X-WIDTH*s-12, viewport.Y-HEIGHTS[current]*s-12
 		card.Position = pos(math.clamp(x or right,12,math.max(12,right)),
 			math.clamp(y or (bottom+12)/2,12,math.max(12,bottom)))
 	end
@@ -1117,11 +1139,12 @@ local function buildPanel()
 		if input.KeyCode == Enum.KeyCode.RightShift then gui.Enabled = not gui.Enabled end
 		if input.KeyCode == CONFIG.GEAR_KEY and gearPlane then setOption("GEAR_UP", not CONFIG.GEAR_UP) end
 	end)
-	local folded = false
 	fold.Activated:Connect(function()
 		folded = not folded
 		foldBar.Visible = folded
-		animate(card, { Size = UDim2.fromOffset(WIDTH, folded and TABS_Y or HEIGHT) })
+		resize()
+		nav.Visible = not folded or current > 1
+		footer.Visible = not folded
 	end)
 	overPanel = function(x, y)
 		if not gui.Enabled then return false end
@@ -1137,7 +1160,7 @@ local function buildPanel()
 		if seatPart and seatPart.Parent and seatPart.Parent.Name == "PilotSeat" then
 			readings[1].Text = tostring(math.floor(seatPart.AssemblyLinearVelocity.Magnitude + 0.5))
 			readings[2].Text = tostring(math.floor(seatPart.Position.Y + 0.5))
-			readings[3].Text = turbines[1] and turbines[1].Parent and math.clamp(math.floor(turbines[1].Value / CONFIG.FUEL * 100 + 0.5), 0, 100) .. " %" or "-"
+			readings[3].Text = turbines[1] and turbines[1].Parent and math.clamp(math.floor(turbines[1].Value / CONFIG.FUEL * 100 + 0.5), 0, 100) .. "%" or "-"
 		else
 			for _, r in ipairs(readings) do r.Text = "-" end
 		end
@@ -1150,12 +1173,13 @@ local function buildPanel()
 	place()
 	setDaylight(CONFIG.DAYLIGHT)
 
-	return setOption, paintToggle, setMix, showPage, card, gui, stop
+	return setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus
 end
-local setOption, paintToggle, setMix, showPage, card, gui, stop = buildPanel()
+local setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus = buildPanel()
 
 env.PlaneAssistStop = function()
 	alive = false
+	if env.Autobuild and env.Autobuild.card == card then pcall(env.AutobuildStop) end          -- il vit dans cette fenetre
 	for _, c in ipairs(connections) do c:Disconnect() end
 	pcall(function() RunService:UnbindFromRenderStep("AvionVuePilote") end)
 	pcall(function() RunService:UnbindFromRenderStep("AvionCameraAvant") end)
@@ -1169,9 +1193,9 @@ env.PlaneAssistStop = function()
 	gui:Destroy()
 	env.PlaneAssistStop, env.PlanePanel = nil, nil
 end
-env.PlanePanel = { testGun = function(on) trigger = on end, bullets = bullets, rigs = rigs, setMix = setMix, mixes = MIXES, set = setOption, config = CONFIG, card = card, gui = gui, showPage = showPage }
+env.PlanePanel = { testGun = function(on) trigger = on end, bullets = bullets, rigs = rigs, setMix = setMix, mixes = MIXES, set = setOption, config = CONFIG, card = card, gui = gui, showPage = showPage, buildPage = buildPage, buildStatus = setBuildStatus }
 stop.Activated:Connect(function() if env.PlaneAssistStop then env.PlaneAssistStop() end end)
-say("Actif, recherche de l'avion")
+say("Running, looking for your plane", "idle")
 
 task.spawn(function()
 	local seen = setmetatable({}, { __mode = "k" })   -- par siege : dernier nombre de blocs, controles stables, essais
@@ -1179,7 +1203,7 @@ task.spawn(function()
 		local ok, err = pcall(function()
 			local root = folder()
 			if not root then return end
-			if env.AutobuildBusy then say("Construction en cours") return end          -- AUTOBUILD tient les outils : on ne les range pas
+			if env.AutobuildBusy then say("Building in progress", "warn") return end          -- AUTOBUILD tient les outils : on ne les range pas
 			table.clear(turbines)
 			for _, model in ipairs(root:GetChildren()) do
 				local fuel = model.Name == "JetTurbine" and model:FindFirstChild("Fuel")
@@ -1222,26 +1246,26 @@ task.spawn(function()
 					info.stable = plane.count == info.count and info.stable + 1 or 0
 					info.count = plane.count
 					if not hasTool() and not plane.seat.PPart.Anchored then
-						if info.stable >= 1 then lightenLocal(plane) say("All\u{00E9}gement local (d\u{00E9}j\u{00E0} lanc\u{00E9})") end
+						if info.stable >= 1 then lightenLocal(plane) say("Weight reduced locally (already launched)", "good") end
 					elseif info.tries >= 4 then
-						say("L'allegement ne passe pas : verifie que tu as le PropertiesTool")
+						say("Weight reduction failed: check that you own the PropertiesTool", "bad")
 					elseif info.stable >= 2 then
 						info.tries += 1
-						say(("Allegement de %d blocs..."):format(plane.count))
+						say(("Reducing weight of %d blocks..."):format(plane.count), "warn")
 						lighten(plane)
 					else
-						say(("Avion lourd, construction en cours ? %d blocs"):format(plane.count))
+						say(("Heavy plane, still building? %d blocks"):format(plane.count), "warn")
 					end
 				end
 			end
 			if not CONFIG.LIGHTEN then
-				say(#planes > 0 and "All\u{00E9}gement coup\u{00E9}" or "Actif, aucun avion")
+				say(#planes > 0 and "Weight reduction is off" or "Running, no plane found", #planes > 0 and "warn" or "idle")
 			elseif heavy == 0 then
 				for _, plane in ipairs(planes) do prepareGear(plane) end
-				say(#planes > 0 and ("Avion pr\u{00EA}t (%d)"):format(#planes) or "Actif, aucun avion")
+				say(#planes > 0 and (#planes > 1 and ("%d planes ready"):format(#planes) or "Plane ready") or "Running, no plane found", #planes > 0 and "good" or "idle")
 			end
 		end)
-		if not ok then say("Erreur : " .. tostring(err)) end
+		if not ok then say("Error: " .. tostring(err), "bad") end
 		task.wait(2)
 	end
 end)

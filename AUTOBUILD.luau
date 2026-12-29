@@ -3,7 +3,7 @@ AUTOBUILD -> Build a Boat for Treasure
 Construit n'importe quel fichier .Build (format LP_LIST / LP_BUILD) avec les outils normaux du jeu : tout est pose cote serveur.
 Lancer :  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lenox31/F-A-18/main/AUTOBUILD.luau"))()
 Fichiers cherches : dossier "_luau.pro - FILE MARKET", dossier "AUTOBUILD" et racine du dossier de l'executeur ; ou un lien direct colle dans la recherche.
-Maj droite n'est pas utilisee (elle sert au panneau avion). F4 : afficher ou masquer.
+Si la fenetre du F/A-18 est ouverte, il s'installe dans son onglet Build ; seul, il ouvre sa fenetre (F4 : afficher ou masquer).
 
 Appels du jeu, verifies en jeu les 28 et 29/12/2026 ; ils dependent de la version du jeu :
   BuildingTool.RF(kind, stock, piece touchee ou nil, position relative ou nil, ancre, cframe, false, false)
@@ -44,16 +44,16 @@ local function isNumberList(t, n)
 end
 local function parseBuild(text, decode)
 	local _, stop = text:find("LP_BUILD", 1, true)
-	if not stop then return nil, "ce n'est pas un fichier .Build (LP_BUILD absent)" end
+	if not stop then return nil, "not a .Build file (LP_BUILD is missing)" end
 	local first = text:find("{", stop, true)
-	if not first then return nil, "contenu vide" end
+	if not first then return nil, "the file is empty" end
 	local ok, data = pcall(decode, text:sub(first))
-	if not ok or type(data) ~= "table" then return nil, "contenu illisible" end
+	if not ok or type(data) ~= "table" then return nil, "unreadable content" end
 	local items, skipped = {}, 0
 	for kind, list in pairs(data) do
 		if type(kind) == "string" and type(list) == "table" then
 			for _, b in ipairs(list) do
-				if #items >= CONFIG.MAX_BLOCKS then return nil, "plus de " .. CONFIG.MAX_BLOCKS .. " blocs" end
+				if #items >= CONFIG.MAX_BLOCKS then return nil, "more than " .. CONFIG.MAX_BLOCKS .. " blocks" end
 				if type(b) == "table" and isNumberList(b.Position, 3) and isNumberList(b.Rotation or { 0, 0, 0 }, 3) then
 					local r = b.Rotation or { 0, 0, 0 }
 					local scalable = kind:find("Block", 1, true) ~= nil and isNumberList(b.Size, 3)
@@ -73,7 +73,7 @@ local function parseBuild(text, decode)
 			end
 		end
 	end
-	if #items == 0 then return nil, "aucun bloc valable" end
+	if #items == 0 then return nil, "no valid block" end
 	return items, skipped
 end
 local function costOf(item)
@@ -115,7 +115,7 @@ local function survey(items)
 	table.sort(order, function(a, b) return need[a] > need[b] end)
 	local missing = {}
 	for _, kind in ipairs(order) do
-		if not template(kind) then missing[#missing + 1] = kind .. " (inconnu)"
+		if not template(kind) then missing[#missing + 1] = kind .. " (not in this game)"
 		elseif owned(kind) < need[kind] then missing[#missing + 1] = ("%d %s"):format(need[kind] - owned(kind), kind) end
 	end
 	local zone, base, outside = zonePart(), origin(), 0
@@ -133,11 +133,11 @@ local function findTool(name) return player.Backpack:FindFirstChild(name) or (pl
 local function hold(names)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then error("ton personnage n'est pas pret", 0) end
+	if not humanoid or humanoid.Health <= 0 then error("your character is not ready", 0) end
 	local moved = false
 	for _, name in ipairs(names) do
 		local tool = findTool(name)
-		if not tool then error("il te manque l'outil " .. name .. ", ou ton bateau est deja lance", 0) end
+		if not tool then error("you are missing the " .. name .. ", or your boat is already launched", 0) end
 		if tool.Parent ~= character then tool.Parent = character moved = true end
 	end
 	if moved then task.wait(0.35) end
@@ -145,7 +145,7 @@ end
 local function heldRemote(name, remoteName)
 	local tool = player.Character and player.Character:FindFirstChild(name)
 	if not tool then hold({ name }) tool = player.Character:FindFirstChild(name) end
-	return tool:FindFirstChild(remoteName or "RF") or error(name .. " a change : appel introuvable", 0)
+	return tool:FindFirstChild(remoteName or "RF") or error(name .. " has changed: call not found", 0)
 end
 local function invoke(remote, ...)
 	local args, done, ok = table.pack(...), false, false
@@ -198,10 +198,10 @@ local VALUE_NAMES = {          -- valeur du fichier -> nom du reglage dans le Pr
 }
 local function build(items)
 	local folder, zone, base = blocksFolder(), zonePart(), origin()
-	if not folder then error("dossier de blocs introuvable", 0) end
-	if not (zone and base) then error("terrain introuvable pour ton equipe", 0) end
+	if not folder then error("your blocks folder was not found", 0) end
+	if not (zone and base) then error("no plot found for your team", 0) end
 	for _, name in ipairs({ "BuildingTool", "ScalingTool", "PaintingTool", "PropertiesTool", "BindTool", "DeleteTool" }) do
-		if not findTool(name) then error("il te manque l'outil " .. name .. ", ou ton bateau est deja lance", 0) end
+		if not findTool(name) then error("you are missing the " .. name .. ", or your boat is already launched", 0) end
 	end
 	env.AutobuildBusy = true
 	local started = os.clock()
@@ -250,7 +250,7 @@ local function build(items)
 	local function show(step)
 		count()
 		ui.progress(report.placed / math.max(total, 1))
-		ui.status(("%s : %d / %d"):format(step, report.placed, total), "work")
+		ui.status(("%s: %d / %d"):format(step, report.placed, total), "work")
 	end
 	local ok, err = pcall(function()
 		-- 1. blocs redimensionnables : poses au-dessus, puis mis a taille et en place (le jeu les soude alors a leurs voisins)
@@ -282,7 +282,7 @@ local function build(items)
 				if os.clock() > nextShow then
 					nextShow = os.clock() + 0.1
 					ui.progress(done / math.max(total, 1))
-					ui.status(("%s : %d / %d"):format(pass == 1 and "Construction" or "Reprise " .. pass, done, total), "work")
+					ui.status(("%s: %d / %d"):format(pass == 1 and "Building" or "Retry " .. (pass - 1), done, total), "work")
 				end
 			end)
 			drop(stuck)
@@ -308,7 +308,7 @@ local function build(items)
 					invoke(placing, item.kind, owned(item.kind), touching, touching and touching.CFrame:ToObjectSpace(item.target) or nil, true, item.target, false, false)
 					waitUntil(3, function() item.model = item.model or claim(item.kind, item.target.Position) return item.model ~= nil end)
 				end)
-				show(pass == 1 and "Pi\u{00E8}ces sp\u{00E9}ciales" or "Reprise " .. pass)
+				show(pass == 1 and "Special parts" or "Retry " .. (pass - 1))
 			end
 			if state.stop then return end
 		end
@@ -325,7 +325,7 @@ local function build(items)
 		for _ = 1, 3 do
 			local list = toPaint()
 			if #list == 0 or state.stop then break end
-			ui.status("Peinture : " .. #list .. " blocs", "work")
+			ui.status("Painting " .. #list .. " blocks", "work")
 			invoke(heldRemote("PaintingTool"), list)
 			waitUntil(2, function() return #toPaint() == 0 end)
 		end
@@ -358,7 +358,7 @@ local function build(items)
 		end
 		if #order > 0 then
 			local remote = heldRemote("PropertiesTool", "SetPropertieRF")
-			ui.status(("R\u{00E9}glages : %d"):format(#order), "work")
+			ui.status(("Settings: %d"):format(#order), "work")
 			local calls = {}
 			for _, key in ipairs(order) do
 				local g = groups[key]
@@ -400,7 +400,7 @@ local function build(items)
 			return false
 		end
 		if next(links) then
-			ui.status("Liaisons des commandes", "work")
+			ui.status("Linking the controls", "work")
 			local remote, list = heldRemote("BindTool"), {}
 			for _, link in pairs(links) do list[#list + 1] = link end
 			report.bindsWanted = #list
@@ -449,7 +449,7 @@ local function clearPlot()
 	parallel(list, function(model)
 		invoke(remote, model)
 		done += 1
-		if done % 40 == 0 then ui.progress(done / count) ui.status(("Suppression : %d / %d"):format(done, count), "work") end
+		if done % 40 == 0 then ui.progress(done / count) ui.status(("Deleting: %d / %d"):format(done, count), "work") end
 	end)
 	pcall(function() player.Character:FindFirstChildOfClass("Humanoid"):UnequipTools() end)
 	return count
@@ -556,10 +556,10 @@ local function loadText(text, name)
 	return true
 end
 local function download(url)
-	if not url:match("^https://") then return false, "le lien doit commencer par https://" end
+	if not url:match("^https://") then return false, "the link must start with https://" end
 	url = url:gsub("^https://github%.com/([^/]+)/([^/]+)/blob/", "https://raw.githubusercontent.com/%1/%2/")
 	local ok, text = pcall(function() return game:HttpGet(url) end)
-	if not ok or type(text) ~= "string" then return false, "t\u{00E9}l\u{00E9}chargement impossible" end
+	if not ok or type(text) ~= "string" then return false, "download failed" end
 	local raw = (url:gsub("[?#].*$", ""):match("([^/]+)$") or "import"):gsub("%%20", " "):gsub("%.[Bb]uild$", "")
 	local name = raw:gsub("[^%w%-_ ]", "_"):sub(1, 60)
 	local good, problem = loadText(text, name)
@@ -581,7 +581,7 @@ local C = {
 	field = rgb(39, 60, 78), dark = rgb(6, 15, 25), track = rgb(68, 86, 103), knob = rgb(246, 253, 255),
 }
 local REGULAR, MEDIUM, BOLD = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
-local WIDTH, HEIGHT, HEAD = 388, 640, 74
+local WIDTH, HEIGHT, HEAD = 388, 608, 74
 local function make(class, properties, parent)
 	local o = Instance.new(class)
 	for key, value in pairs(properties) do o[key] = value end
@@ -615,56 +615,67 @@ local function hover(o, idle, active)
 end
 local CENTER, RIGHT = Enum.TextXAlignment.Center, Enum.TextXAlignment.Right
 
-local gui = make("ScreenGui", { Name = "AutobuildPanel", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 45, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
-local card = box(gui, 20, 20, WIDTH, HEIGHT, C.knob, 0.05, 18)
-card.Active, card.ClipsDescendants = true, true
-make("UIGradient", { Rotation = 67, Color = sequence(rgb(39, 61, 79), rgb(18, 33, 48), rgb(11, 21, 34), rgb(16, 28, 42)) }, card)
-edge(card, C.dim, 0.55)
-local glass = box(card, 0, 0, WIDTH, HEIGHT, C.knob, 0, 18)
-make("UIGradient", { Rotation = 32, Transparency = sequence(0.94, 0.98, 0.91, 0.997, 1, 1, 0.97) }, glass)
-local scale = make("UIScale", {}, card)
+-- dans la fenetre du F/A-18 si elle est ouverte (onglet Build), sinon dans sa propre fenetre
+local panel = env.PlanePanel
+local host = panel and panel.buildPage and panel.buildPage.Parent and panel.buildPage
+local gui, card, body, scale, header, fold, close
+if host then
+	card, ui.status = panel.card, panel.buildStatus
+	body = box(host, 0, 0, WIDTH, 496, C.dark, 1)
+else
+	gui = make("ScreenGui", { Name = "AutobuildPanel", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 45, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
+	card = box(gui, 20, 20, WIDTH, HEIGHT, C.knob, 0.05, 18)
+	card.Active, card.ClipsDescendants = true, true
+	make("UIGradient", { Rotation = 67, Color = sequence(rgb(39, 61, 79), rgb(18, 33, 48), rgb(11, 21, 34), rgb(16, 28, 42)) }, card)
+	edge(card, C.dim, 0.55)
+	local glass = box(card, 0, 0, WIDTH, HEIGHT, C.knob, 0, 18)
+	make("UIGradient", { Rotation = 32, Transparency = sequence(0.94, 0.98, 0.91, 0.997, 1, 1, 0.97) }, glass)
+	scale = make("UIScale", {}, card)
 
--- en-tete
-local header = box(card, 0, 0, WIDTH, HEAD, C.dark, 1, nil, "TextButton")
-label(header, "Autobuild", 20, 12, 200, 28, 23, C.text, BOLD)
-local dot = box(header, 21, 53, 7, 7, C.dim, 0, 4)
-local statusLabel = label(header, "", 37, 44, 330, 24, 14, C.text)
-local function iconButton(x)
-	local b = box(card, x, 14, 30, 30, C.field, 0.25, 9, "TextButton")
-	edge(b, C.dim, 0.76)
-	hover(b, 0.25, 0)
-	return b
-end
-local fold, close = iconButton(300), iconButton(338)
-box(fold, 9, 14, 12, 2, C.text, 0)
-for _, angle in ipairs({ 45, -45 }) do box(close, 9, 14, 12, 2, C.text, 0).Rotation = angle end
-ui.status = function(text, kind)
-	statusLabel.Text = text
-	dot.BackgroundColor3 = kind == "good" and C.good or kind == "bad" and C.bad or kind == "work" and C.warn or C.dim
+	-- en-tete
+	header = box(card, 0, 0, WIDTH, HEAD, C.dark, 1, nil, "TextButton")
+	label(header, "Autobuild", 20, 12, 200, 28, 23, C.text, BOLD)
+	local dot = box(header, 21, 53, 7, 7, C.dim, 0, 4)
+	local statusLabel = label(header, "", 37, 44, 330, 24, 14, C.text)
+	local function iconButton(x)
+		local b = box(card, x, 14, 30, 30, C.field, 0.25, 9, "TextButton")
+		edge(b, C.dim, 0.76)
+		hover(b, 0.25, 0)
+		return b
+	end
+	fold, close = iconButton(300), iconButton(338)
+	box(fold, 9, 14, 12, 2, C.text, 0)
+	for _, angle in ipairs({ 45, -45 }) do box(close, 9, 14, 12, 2, C.text, 0).Rotation = angle end
+	ui.status = function(text, kind)
+		statusLabel.Text = text
+		dot.BackgroundColor3 = kind == "good" and C.good or kind == "bad" and C.bad or kind == "work" and C.warn or C.dim
+	end
+	label(card, "F4: hide or show", 18, HEIGHT - 32, 160, 24, 13, C.dim)
+	body = box(card, 0, HEAD + 2, WIDTH, 496, C.dark, 1)
 end
 
 -- recherche et liste
-local searchBox = box(card, 14, HEAD + 2, 360, 36, C.dark, 0.2, 10)
+local searchBox = box(body, 14, 0, 360, 36, C.dark, 0.2, 10)
 edge(searchBox, C.dim, 0.8)
-local search = make("TextBox", { Position = pos(12, 0), Size = pos(290, 36), BackgroundTransparency = 1, Text = "", PlaceholderText = "Rechercher, ou coller un lien .Build", PlaceholderColor3 = C.dim,
+local search = make("TextBox", { Position = pos(12, 0), Size = pos(290, 36), BackgroundTransparency = 1, Text = "", PlaceholderText = "Search, or paste a .Build link", PlaceholderColor3 = C.dim,
 	TextColor3 = C.text, TextSize = 14, Font = REGULAR, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ClipsDescendants = true }, searchBox)
 local reload = box(searchBox, 302, 4, 54, 28, C.field, 0.3, 7, "TextButton")
 hover(reload, 0.3, 0)
-label(reload, "Relire", 0, 0, 54, 28, 13, C.accent, MEDIUM, CENTER)
-local list = make("ScrollingFrame", { Position = pos(14, HEAD + 46), Size = pos(360, 172), BackgroundColor3 = C.dark, BackgroundTransparency = 0.35, BorderSizePixel = 0, ScrollBarThickness = 3,
-	ScrollBarImageColor3 = C.accent, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y }, card)
+label(reload, "Reload", 0, 0, 54, 28, 13, C.accent, MEDIUM, CENTER)
+local list = make("ScrollingFrame", { Position = pos(14, 44), Size = pos(360, 140), BackgroundColor3 = C.dark, BackgroundTransparency = 0.35, BorderSizePixel = 0, ScrollBarThickness = 3,
+	ScrollBarImageColor3 = C.accent, CanvasSize = UDim2.new(), ScrollingDirection = Enum.ScrollingDirection.Y }, body)
 make("UICorner", { CornerRadius = UDim.new(0, 10) }, list)
 
 -- detail du plan
-local detail = box(card, 14, 302, 360, 112, C.dark, 0.2, 12)
+local detail = box(body, 14, 194, 360, 112, C.dark, 0.2, 12)
 edge(detail, C.dim, 0.82)
-local nameLabel = label(detail, "Aucun plan choisi", 14, 8, 332, 24, 17, C.text, BOLD)
-local countLabel = label(detail, "Choisis un fichier dans la liste.", 14, 32, 332, 20, 14, C.dim)
+local nameLabel = label(detail, "No plan selected", 14, 8, 332, 24, 17, C.text, BOLD)
+local countLabel = label(detail, "Pick a plan from the list.", 14, 32, 332, 20, 14, C.dim)
 local needLabel = label(detail, "", 14, 53, 332, 50, 13, C.dim)
 needLabel.TextWrapped, needLabel.TextYAlignment, needLabel.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.AtEnd
 
 -- placement
-local options = box(card, 14, 424, 360, 112, C.dark, 0.35, 12)
+local options = box(body, 14, 316, 360, 112, C.dark, 0.35, 12)
 local function stepper(x, y, title, read, change)
 	label(options, title, x, y, 104, 16, 12, C.dim, MEDIUM, CENTER)
 	local value = label(options, "", x + 28, y + 18, 48, 26, 15, C.text, BOLD, CENTER)
@@ -683,12 +694,12 @@ local function stepper(x, y, title, read, change)
 end
 local repaint = {}
 local function shiftBy(x, y, z) state.shift += Vector3.new(x, y, z) task.spawn(drawGhost) end
-repaint[1] = stepper(12, 6, "Gauche / droite", function() return ("%d"):format(state.shift.X) end, function(s) shiftBy(s * CONFIG.MOVE_STEP, 0, 0) end)
-repaint[2] = stepper(128, 6, "Avant / arri\u{00E8}re", function() return ("%d"):format(state.shift.Z) end, function(s) shiftBy(0, 0, s * CONFIG.MOVE_STEP) end)
-repaint[3] = stepper(244, 6, "Hauteur", function() return ("%d"):format(state.shift.Y) end, function(s) shiftBy(0, s, 0) end)
+repaint[1] = stepper(12, 6, "Left / right", function() return ("%d"):format(state.shift.X) end, function(s) shiftBy(s * CONFIG.MOVE_STEP, 0, 0) end)
+repaint[2] = stepper(128, 6, "Forward / back", function() return ("%d"):format(state.shift.Z) end, function(s) shiftBy(0, 0, s * CONFIG.MOVE_STEP) end)
+repaint[3] = stepper(244, 6, "Height", function() return ("%d"):format(state.shift.Y) end, function(s) shiftBy(0, s, 0) end)
 repaint[4] = stepper(12, 58, "Rotation", function() return state.turn .. "\u{00B0}" end, function(s) state.turn = (state.turn + s * 90) % 360 task.spawn(drawGhost) end)
-repaint[5] = stepper(128, 58, "Cadence", function() return tostring(CONFIG.THREADS) end, function(s) CONFIG.THREADS = math.clamp(CONFIG.THREADS + s * CONFIG.THREADS_STEP, CONFIG.THREADS_MIN, CONFIG.THREADS_MAX) end)
-label(options, "Aper\u{00E7}u", 244, 58, 104, 16, 12, C.dim, MEDIUM, CENTER)
+repaint[5] = stepper(128, 58, "Build rate", function() return tostring(CONFIG.THREADS) end, function(s) CONFIG.THREADS = math.clamp(CONFIG.THREADS + s * CONFIG.THREADS_STEP, CONFIG.THREADS_MIN, CONFIG.THREADS_MAX) end)
+label(options, "Preview", 244, 58, 104, 16, 12, C.dim, MEDIUM, CENTER)
 local previewButton = box(options, 274, 77, 44, 24, C.track, 0, 12, "TextButton")
 local previewKnob = box(previewButton, 3, 3, 18, 18, C.knob, 0, 9)
 local function paintPreview()
@@ -698,17 +709,16 @@ end
 previewButton.Activated:Connect(function() state.preview = not state.preview paintPreview() task.spawn(drawGhost) end)
 
 -- actions
-local rail = box(card, 14, 546, 360, 4, C.track, 0.4, 2)
+local rail = box(body, 14, 438, 360, 4, C.track, 0.4, 2)
 local fill = box(rail, 0, 0, 0, 4, C.accent, 0, 2)
 ui.progress = function(t) fill.Size = UDim2.new(math.clamp(t, 0, 1), 0, 1, 0) end
-local go = box(card, 14, 560, 230, 42, C.accent, 0.08, 11, "TextButton")
+local go = box(body, 14, 452, 230, 42, C.accent, 0.08, 11, "TextButton")
 hover(go, 0.08, 0)
-local goText = label(go, "Construire", 0, 0, 230, 42, 17, C.dark, BOLD, CENTER)
-local clear = box(card, 254, 560, 120, 42, C.bad, 0.9, 11, "TextButton")
+local goText = label(go, "Build", 0, 0, 230, 42, 17, C.dark, BOLD, CENTER)
+local clear = box(body, 254, 452, 120, 42, C.bad, 0.9, 11, "TextButton")
 edge(clear, C.bad, 0.65)
 hover(clear, 0.9, 0.78)
-local clearText = label(clear, "Vider le terrain", 0, 0, 120, 42, 14, C.bad, MEDIUM, CENTER)
-label(card, "F4 : masquer", 18, 608, 160, 24, 13, C.dim)
+local clearText = label(clear, "Clear plot", 0, 0, 120, 42, 14, C.bad, MEDIUM, CENTER)
 
 local missing, outside = {}, 0
 ui.refresh = function()
@@ -717,18 +727,18 @@ ui.refresh = function()
 		local need, order
 		need, order, missing, outside = survey(state.items)
 		nameLabel.Text = state.name
-		countLabel.Text = ("%d blocs, %d types"):format(#state.items, #order) .. ((state.skipped or 0) > 0 and (", %d illisibles"):format(state.skipped) or "")
+		countLabel.Text = ("%d blocks, %d types"):format(#state.items, #order) .. ((state.skipped or 0) > 0 and (", %d unreadable"):format(state.skipped) or "")
 		if #missing > 0 then
-			needLabel.Text, needLabel.TextColor3 = "Il te manque : " .. table.concat(missing, ", "), C.warn
+			needLabel.Text, needLabel.TextColor3 = "You are missing: " .. table.concat(missing, ", "), C.warn
 		elseif outside > 0 then
-			needLabel.Text, needLabel.TextColor3 = ("%d blocs sortent du terrain : d\u{00E9}place le plan."):format(outside), C.warn
+			needLabel.Text, needLabel.TextColor3 = ("%d blocks are outside your plot: move the plan."):format(outside), C.warn
 		else
 			local parts = {}
 			for i = 1, math.min(4, #order) do parts[i] = ("%s %d / %d"):format(order[i], need[order[i]], owned(order[i])) end
-			needLabel.Text, needLabel.TextColor3 = "Stock suffisant.  " .. table.concat(parts, "   "), C.dim
+			needLabel.Text, needLabel.TextColor3 = "Enough blocks.  " .. table.concat(parts, "   "), C.dim
 		end
 	end
-	goText.Text = state.busy and "Arr\u{00EA}ter" or (#missing > 0 and state.items) and "Construire sans eux" or "Construire"
+	goText.Text = state.busy and "Stop" or (#missing > 0 and state.items) and "Build without them" or "Build"
 	go.BackgroundColor3 = state.busy and C.bad or state.items and C.accent or C.track
 end
 
@@ -737,14 +747,14 @@ local function choose(entry)
 	if state.busy then return end
 	choice += 1
 	local mine = choice
-	ui.status((entry.online and "T\u{00E9}l\u{00E9}chargement de " or "Lecture de ") .. entry.name, "work")
+	ui.status((entry.online and "Downloading " or "Reading ") .. entry.name, "work")
 	local ok, text = pcall(readEntry, entry)
 	if mine ~= choice or state.busy then return end          -- un autre plan a ete choisi pendant le telechargement
-	local good, problem = false, "fichier illisible"
-	if ok then good, problem = loadText(text, entry.name) elseif entry.online then problem = "t\u{00E9}l\u{00E9}chargement impossible" end
+	local good, problem = false, "unreadable file"
+	if ok then good, problem = loadText(text, entry.name) elseif entry.online then problem = "download failed" end
 	if not good then onlineText[entry.path] = nil end
 	state.path = good and entry.path or state.path
-	ui.status(good and (state.moved and "Plan recentr\u{00E9} sur ton terrain" or "Plan pr\u{00EA}t") or entry.name .. " : " .. tostring(problem), good and "good" or "bad")
+	ui.status(good and (state.moved and "Plan centred on your plot" or "Plan ready") or entry.name .. ": " .. tostring(problem), good and "good" or "bad")
 	ui.refresh()
 	for _, row in ipairs(rows) do row.paint() end
 	task.spawn(drawGhost)
@@ -758,7 +768,7 @@ local function drawList()
 		if filter == "" or entry.name:lower():find(filter, 1, true) then
 			local frame = box(list, 4, 4 + #rows * 34, 348, 32, C.text, 1, 7, "TextButton")
 			local text = label(frame, entry.name, 10, 0, entry.online and 264 or 328, 32, 14, C.text, MEDIUM)
-			if entry.online then label(frame, "en ligne", 278, 0, 60, 32, 12, C.dim, MEDIUM, CENTER) end
+			if entry.online then label(frame, "online", 278, 0, 60, 32, 12, C.dim, MEDIUM, CENTER) end
 			local function paint()
 				local on = state.path == entry.path
 				frame.BackgroundColor3, frame.BackgroundTransparency = on and C.accent or C.text, on and 0.82 or 1
@@ -780,14 +790,14 @@ local function gather()
 end
 local function rescan()
 	gather()
-	if not state.busy then ui.status(#builds .. " plans trouv\u{00E9}s", "idle") end
+	if not state.busy then ui.status(#builds .. (#builds == 1 and " plan found" or " plans found"), "idle") end
 	task.spawn(function()
 		local before = choice
 		local found = listOnline()
 		if not env.Autobuild or env.Autobuild.card ~= card then return end
 		online, onlineText = found, {}
 		gather()
-		if not state.busy and choice == before then ui.status(#builds .. " plans trouv\u{00E9}s", "idle") end
+		if not state.busy and choice == before then ui.status(#builds .. (#builds == 1 and " plan found" or " plans found"), "idle") end
 	end)
 end
 reload.Activated:Connect(rescan)
@@ -795,10 +805,10 @@ connect(search:GetPropertyChangedSignal("Text"), drawList)
 connect(search.FocusLost, function(enter)
 	local url = search.Text:match("^%s*(https?://%S+)")
 	if not (enter and url) or state.busy then return end
-	ui.status("T\u{00E9}l\u{00E9}chargement...", "work")
+	ui.status("Downloading...", "work")
 	local good, problem = download(url)
 	if good then search.Text = "" state.path = nil gather() end
-	ui.status(good and "Plan t\u{00E9}l\u{00E9}charg\u{00E9}" or tostring(problem), good and "good" or "bad")
+	ui.status(good and "Plan downloaded" or tostring(problem), good and "good" or "bad")
 	ui.refresh()
 	task.spawn(drawGhost)
 end)
@@ -818,17 +828,17 @@ end
 go.Activated:Connect(function()
 	if state.busy then
 		state.stop = true
-		ui.status("Arr\u{00EA}t en cours...", "work")
+		ui.status("Stopping...", "work")
 	elseif not state.items then
-		ui.status("Choisis d'abord un plan", "bad")
+		ui.status("Pick a plan first", "bad")
 	else
 		run(function()
 			local r = build(state.items)
 			env.AutobuildReport = r
 			local lost = r.total - r.placed + (r.unpainted or 0)
-			local text = ("%d / %d blocs en %d s"):format(r.placed, r.total, math.floor(r.seconds + 0.5))
-			if r.bindsWanted > 0 then text ..= (", liaisons %d / %d"):format(r.binds, r.bindsWanted) end
-			ui.status((state.stop and "Arr\u{00EA}t\u{00E9} : " or "Termin\u{00E9} : ") .. text, (state.stop or lost > 0 or r.binds < r.bindsWanted) and "bad" or "good")
+			local text = ("%d / %d blocks in %d s"):format(r.placed, r.total, math.floor(r.seconds + 0.5))
+			if r.bindsWanted > 0 then text ..= (", links %d / %d"):format(r.binds, r.bindsWanted) end
+			ui.status((state.stop and "Stopped: " or "Done: ") .. text, (state.stop or lost > 0 or r.binds < r.bindsWanted) and "bad" or "good")
 		end)
 	end
 end)
@@ -837,32 +847,35 @@ clear.Activated:Connect(function()
 	if state.busy then return end
 	if os.clock() > confirmUntil then          -- deux clics : la suppression est definitive
 		confirmUntil = os.clock() + 4
-		clearText.Text = "Confirmer ?"
-		task.delay(4, function() clearText.Text = "Vider le terrain" end)
+		clearText.Text = "Confirm?"
+		task.delay(4, function() clearText.Text = "Clear plot" end)
 		return
 	end
 	confirmUntil = 0
-	clearText.Text = "Vider le terrain"
-	run(function() ui.status(clearPlot() .. " blocs supprim\u{00E9}s", "good") ui.progress(0) end)
+	clearText.Text = "Clear plot"
+	run(function() ui.status(clearPlot() .. " blocks deleted", "good") ui.progress(0) end)
 end)
 
-local folded = false
-fold.Activated:Connect(function() folded = not folded animate(card, { Size = pos(WIDTH, folded and HEAD or HEIGHT) }) end)
-local dragging
-local function isPress(input) return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch end
-connect(header.InputBegan, function(input) if isPress(input) then dragging = { input.Position, card.Position } end end)
-connect(UserInputService.InputChanged, function(input)
-	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-		local d, p = input.Position - dragging[1], dragging[2]
-		card.Position = pos(p.X.Offset + d.X, p.Y.Offset + d.Y)
-	end
-end)
-connect(UserInputService.InputEnded, function(input) if isPress(input) then dragging = nil end end)
-connect(UserInputService.InputBegan, function(input, typing) if not typing and input.KeyCode == CONFIG.KEY then gui.Enabled = not gui.Enabled end end)
-gui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
-local viewport = workspace.CurrentCamera.ViewportSize
-scale.Scale = math.clamp((viewport.Y - 40) / HEIGHT, 0.55, 1)
-card.Position = pos(20, math.max(20, (viewport.Y - HEIGHT * scale.Scale) / 2))
+if not host then
+	local folded = false
+	fold.Activated:Connect(function() folded = not folded animate(card, { Size = pos(WIDTH, folded and HEAD or HEIGHT) }) end)
+	local dragging
+	local function isPress(input) return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch end
+	connect(header.InputBegan, function(input) if isPress(input) then dragging = { input.Position, card.Position } end end)
+	connect(UserInputService.InputChanged, function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local d, p = input.Position - dragging[1], dragging[2]
+			card.Position = pos(p.X.Offset + d.X, p.Y.Offset + d.Y)
+		end
+	end)
+	connect(UserInputService.InputEnded, function(input) if isPress(input) then dragging = nil end end)
+	connect(UserInputService.InputBegan, function(input, typing) if not typing and input.KeyCode == CONFIG.KEY then gui.Enabled = not gui.Enabled end end)
+	gui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+	local viewport = workspace.CurrentCamera.ViewportSize
+	scale.Scale = math.clamp((viewport.Y - 40) / HEIGHT, 0.55, 1)
+	card.Position = pos(20, math.max(20, (viewport.Y - HEIGHT * scale.Scale) / 2))
+	close.Activated:Connect(function() if env.AutobuildStop then env.AutobuildStop() end end)
+end
 
 env.AutobuildStop = function()
 	state.stop = true
@@ -870,10 +883,9 @@ env.AutobuildStop = function()
 	ghostTicket += 1
 	dropGhost()
 	for _, c in ipairs(connections) do c:Disconnect() end
-	gui:Destroy()
+	if gui then gui:Destroy() else body:Destroy() ui.status("Autobuild is not loaded", "idle") end
 	env.AutobuildStop, env.Autobuild = nil, nil
 end
-close.Activated:Connect(function() if env.AutobuildStop then env.AutobuildStop() end end)
 env.Autobuild = { state = state, config = CONFIG, refresh = function() ui.refresh() end, drop = function(models) local remote = heldRemote("DeleteTool") parallel(models, function(m) if m.Parent then invoke(remote, m) end end) end, choose = choose, builds = function() return builds end, build = function() return build(state.items) end, clear = clearPlot, card = card, survey = survey, run = run }
 paintPreview()
 rescan()
