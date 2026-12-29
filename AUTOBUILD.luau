@@ -714,7 +714,7 @@ local fill = box(rail, 0, 0, 0, 4, C.accent, 0, 2)
 ui.progress = function(t) fill.Size = UDim2.new(math.clamp(t, 0, 1), 0, 1, 0) end
 local go = box(body, 14, 452, 230, 42, C.accent, 0.08, 11, "TextButton")
 hover(go, 0.08, 0)
-local goText = label(go, "Build", 0, 0, 230, 42, 17, C.dark, BOLD, CENTER)
+local goText = label(go, "Autobuild", 0, 0, 230, 42, 17, C.dark, BOLD, CENTER)
 local clear = box(body, 254, 452, 120, 42, C.bad, 0.9, 11, "TextButton")
 edge(clear, C.bad, 0.65)
 hover(clear, 0.9, 0.78)
@@ -738,7 +738,7 @@ ui.refresh = function()
 			needLabel.Text, needLabel.TextColor3 = "Enough blocks.  " .. table.concat(parts, "   "), C.dim
 		end
 	end
-	goText.Text = state.busy and "Stop" or (#missing > 0 and state.items) and "Build without them" or "Build"
+	goText.Text = state.busy and "Stop" or (#missing > 0 and state.items) and "Autobuild without them" or "Autobuild"
 	go.BackgroundColor3 = state.busy and C.bad or state.items and C.accent or C.track
 end
 

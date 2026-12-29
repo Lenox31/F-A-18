@@ -1026,7 +1026,7 @@ local function buildPanel()
 		pages[i] = page
 	end
 	local buildPage = box(card,"Build",0,CONTENT_Y,WIDTH,500,C.dark,1)          -- rempli par AUTOBUILD.luau
-	addTab(1, "Build", buildPage)
+	addTab(1, "Autobuild", buildPage)
 	for i, definition in ipairs(PAGES) do
 		local page = box(card,definition[1],14,205,360,327,C.dark,1)
 		addTab(i + 1, definition[1], page)
