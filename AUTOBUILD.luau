@@ -1,7 +1,7 @@
 --[[
 AUTOBUILD -> Build a Boat for Treasure
 Construit n'importe quel fichier .Build (format LP_LIST / LP_BUILD) avec les outils normaux du jeu : tout est pose cote serveur.
-Lancer :  loadstring(readfile("AUTOBUILD.luau"))()
+Lancer :  loadstring(game:HttpGet("https://raw.githubusercontent.com/Lenox31/F-A-18/main/AUTOBUILD.luau"))()
 Fichiers cherches : dossier "_luau.pro - FILE MARKET", dossier "AUTOBUILD" et racine du dossier de l'executeur ; ou un lien direct colle dans la recherche.
 Maj droite n'est pas utilisee (elle sert au panneau avion). F4 : afficher ou masquer.
 
@@ -507,6 +507,33 @@ local function listBuilds()
 	table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
 	return out
 end
+-- plans du depot GitHub : tout .Build depose dans le dossier plans/ apparait dans la liste
+local ONLINE = {
+	API = "https://api.github.com/repos/Lenox31/F-A-18/contents/plans?ref=main",
+	RAW = "https://raw.githubusercontent.com/Lenox31/F-A-18/main/plans/",
+	DEFAULT = { "AVION_TRAIN" },          -- si GitHub refuse de donner la liste (60 demandes par heure)
+}
+local function listOnline()
+	local out = {}
+	local ok, files = pcall(function() return HttpService:JSONDecode(game:HttpGet(ONLINE.API)) end)
+	if ok and type(files) == "table" then
+		for _, file in ipairs(files) do
+			if type(file) == "table" and type(file.name) == "string" and type(file.download_url) == "string" and file.name:lower():sub(-6) == ".build" then
+				out[#out + 1] = { path = file.download_url, name = file.name:sub(1, -7), online = true }
+			end
+		end
+	end
+	if #out == 0 then
+		for _, name in ipairs(ONLINE.DEFAULT) do out[#out + 1] = { path = ONLINE.RAW .. name .. ".Build", name = name, online = true } end
+	end
+	return out
+end
+local onlineText = {}
+local function readEntry(entry)
+	if not entry.online then return readfile(entry.path) end
+	onlineText[entry.path] = onlineText[entry.path] or game:HttpGet(entry.path)
+	return onlineText[entry.path]
+end
 -- plan enregistre hors du terrain : on le recentre et on le pose au sol
 local function recenter(items)
 	state.shift, state.turn, state.moved = Vector3.zero, 0, false
@@ -705,13 +732,17 @@ ui.refresh = function()
 	go.BackgroundColor3 = state.busy and C.bad or state.items and C.accent or C.track
 end
 
-local builds, rows = {}, {}
+local builds, rows, online, choice = {}, {}, {}, 0
 local function choose(entry)
 	if state.busy then return end
-	ui.status("Lecture de " .. entry.name, "work")
-	local ok, text = pcall(readfile, entry.path)
+	choice += 1
+	local mine = choice
+	ui.status((entry.online and "T\u{00E9}l\u{00E9}chargement de " or "Lecture de ") .. entry.name, "work")
+	local ok, text = pcall(readEntry, entry)
+	if mine ~= choice or state.busy then return end          -- un autre plan a ete choisi pendant le telechargement
 	local good, problem = false, "fichier illisible"
-	if ok then good, problem = loadText(text, entry.name) end
+	if ok then good, problem = loadText(text, entry.name) elseif entry.online then problem = "t\u{00E9}l\u{00E9}chargement impossible" end
+	if not good then onlineText[entry.path] = nil end
 	state.path = good and entry.path or state.path
 	ui.status(good and (state.moved and "Plan recentr\u{00E9} sur ton terrain" or "Plan pr\u{00EA}t") or entry.name .. " : " .. tostring(problem), good and "good" or "bad")
 	ui.refresh()
@@ -726,7 +757,8 @@ local function drawList()
 	for _, entry in ipairs(builds) do
 		if filter == "" or entry.name:lower():find(filter, 1, true) then
 			local frame = box(list, 4, 4 + #rows * 34, 348, 32, C.text, 1, 7, "TextButton")
-			local text = label(frame, entry.name, 10, 0, 328, 32, 14, C.text, MEDIUM)
+			local text = label(frame, entry.name, 10, 0, entry.online and 264 or 328, 32, 14, C.text, MEDIUM)
+			if entry.online then label(frame, "en ligne", 278, 0, 60, 32, 12, C.dim, MEDIUM, CENTER) end
 			local function paint()
 				local on = state.path == entry.path
 				frame.BackgroundColor3, frame.BackgroundTransparency = on and C.accent or C.text, on and 0.82 or 1
@@ -741,10 +773,22 @@ local function drawList()
 	end
 	list.CanvasSize = pos(0, 8 + #rows * 34)
 end
-local function rescan()
-	builds = listBuilds()
+local function gather()
+	builds = table.clone(online)
+	for _, entry in ipairs(listBuilds()) do builds[#builds + 1] = entry end
 	drawList()
+end
+local function rescan()
+	gather()
 	if not state.busy then ui.status(#builds .. " plans trouv\u{00E9}s", "idle") end
+	task.spawn(function()
+		local before = choice
+		local found = listOnline()
+		if not env.Autobuild or env.Autobuild.card ~= card then return end
+		online, onlineText = found, {}
+		gather()
+		if not state.busy and choice == before then ui.status(#builds .. " plans trouv\u{00E9}s", "idle") end
+	end)
 end
 reload.Activated:Connect(rescan)
 connect(search:GetPropertyChangedSignal("Text"), drawList)
@@ -753,7 +797,7 @@ connect(search.FocusLost, function(enter)
 	if not (enter and url) or state.busy then return end
 	ui.status("T\u{00E9}l\u{00E9}chargement...", "work")
 	local good, problem = download(url)
-	if good then search.Text = "" state.path = nil builds = listBuilds() drawList() end
+	if good then search.Text = "" state.path = nil gather() end
 	ui.status(good and "Plan t\u{00E9}l\u{00E9}charg\u{00E9}" or tostring(problem), good and "good" or "bad")
 	ui.refresh()
 	task.spawn(drawGhost)
