@@ -6,7 +6,7 @@ L'allegement passe par le PropertiesTool du jeu ; si l'avion est deja lance, il 
 Relancer le script l'arrete proprement avant de le redemarrer.
 ]]
 local CONFIG = {
-	LIGHTEN = true, INFINITE_FUEL = true, AUTO_LEVEL = true, INVINCIBLE = true, PILOT_VIEW = true, BOOST = true, DAYLIGHT = false, AEROBATIC = false, JET_SOUND = true, JET_FX = true, SOUND_MIX = 1, GUN = true,
+	LIGHTEN = true, INFINITE_FUEL = true, AUTO_LEVEL = true, INVINCIBLE = true, PILOT_VIEW = true, BOOST = true, DAYLIGHT = false, AEROBATIC = false, CAMERA_ROLL = true, JET_SOUND = true, JET_FX = true, SOUND_MIX = 1, GUN = true,
 	GUN_RATE = 50, GUN_SPEED = 2600, GUN_RANGE = 3500, GUN_SPREAD = 0.0025,   -- balles tracantes par seconde, studs par seconde, studs, radians
 	GEAR_UP = false,        -- train rentre ; volontairement non sauvegarde
 	GEAR_KEY = Enum.KeyCode.G, GEAR_MIN_SPEED = 40, MAIN_GEAR_ANGLE = 90, NOSE_GEAR_ANGLE = 90,
@@ -19,7 +19,7 @@ local CONFIG = {
 	HEAVY = 1200,           -- au-dela, l'avion est considere comme non allege
 	FUEL = 90,
 }
-local SAVED = { "LIGHTEN", "INFINITE_FUEL", "AUTO_LEVEL", "INVINCIBLE", "PILOT_VIEW", "BOOST", "DAYLIGHT", "AEROBATIC", "JET_SOUND", "JET_FX", "SOUND_MIX", "GUN", "SPEED" }
+local SAVED = { "LIGHTEN", "INFINITE_FUEL", "AUTO_LEVEL", "INVINCIBLE", "PILOT_VIEW", "BOOST", "DAYLIGHT", "AEROBATIC", "CAMERA_ROLL", "JET_SOUND", "JET_FX", "SOUND_MIX", "GUN", "SPEED" }
 local SETTINGS_FILE = "AVION_PANEL_reglages.json"
 
 local Players = game:GetService("Players")
@@ -165,17 +165,53 @@ end)
 -- ===== vue pilote =====
 -- le jeu met la camera 5 studs au-dessus du siege ; en premiere personne, on la descend en face du HUD
 local EYE_HEIGHT = 3.05
-RunService:BindToRenderStep("AvionVuePilote", Enum.RenderPriority.Camera.Value + 1, function()
-	if not CONFIG.PILOT_VIEW then return end
+-- Roulis de l'avion autour de son axe. La reference "haut" est transportee avec le nez : un looping ne retourne pas la vue d'un coup,
+-- un tonneau fait bien tourner la camera de 360 degres. Calcul pur : renvoie la nouvelle reference et l'angle.
+local function trackRoll(reference, cf, dt)
+	local look, up = cf.LookVector, cf.UpVector
+	reference = reference or Vector3.yAxis
+	reference -= look * reference:Dot(look)
+	reference = reference.Magnitude > 1e-3 and reference.Unit or up
+	local level = Vector3.yAxis - look * look.Y
+	if up.Y > 0.3 and level.Magnitude > 0.3 then          -- a peu pres a l'endroit : on se recale doucement sur l'horizon
+		local mixed = reference:Lerp(level.Unit, 1 - math.exp(-3 * dt))
+		if mixed.Magnitude > 1e-3 then reference = mixed.Unit end
+	end
+	return reference, math.atan2(reference:Cross(up):Dot(look), reference:Dot(up))
+end
+local rollReference, rollWeight, plainCamera = nil, 0, nil
+-- le script de camera du jeu repart de la vue precedente : on lui rend la vue non inclinee avant son calcul
+RunService:BindToRenderStep("AvionCameraAvant", Enum.RenderPriority.Camera.Value - 1, function()
+	local camera = workspace.CurrentCamera
+	if plainCamera and camera then camera.CFrame = plainCamera end
+	plainCamera = nil
+end)
+RunService:BindToRenderStep("AvionVuePilote", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local camera = workspace.CurrentCamera
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local seatPart = humanoid and humanoid.SeatPart
-	if not (camera and seatPart and seatPart.Parent and seatPart.Parent.Name == "PilotSeat") then return end
-	if (camera.CFrame.Position - camera.Focus.Position).Magnitude > 1.5 then return end
-	local shift = seatPart.CFrame.UpVector * (EYE_HEIGHT - seatPart.CFrame:PointToObjectSpace(camera.Focus.Position).Y)
-	camera.CFrame += shift
-	camera.Focus += shift
+	if not (camera and seatPart and seatPart.Parent and seatPart.Parent.Name == "PilotSeat") then
+		rollReference, rollWeight = nil, 0
+		return
+	end
+	local plain, moved = camera.CFrame, false
+	if CONFIG.PILOT_VIEW and (camera.CFrame.Position - camera.Focus.Position).Magnitude <= 1.5 then
+		local shift = seatPart.CFrame.UpVector * (EYE_HEIGHT - seatPart.CFrame:PointToObjectSpace(camera.Focus.Position).Y)
+		camera.CFrame += shift
+		camera.Focus += shift
+		moved = true
+	end
+	local roll
+	rollReference, roll = trackRoll(rollReference, seatPart.CFrame, dt)
+	local flying = CONFIG.CAMERA_ROLL and not seatPart.Anchored and seatPart.AssemblyLinearVelocity.Magnitude > 25
+	rollWeight += ((flying and 1 or 0) - rollWeight) * (1 - math.exp(-6 * dt))
+	if rollWeight > 0.01 then
+		local pivot = CFrame.new(camera.Focus.Position)
+		camera.CFrame = pivot * CFrame.fromAxisAngle(seatPart.CFrame.LookVector, roll * rollWeight) * pivot:Inverse() * camera.CFrame
+		moved = true
+	end
+	if moved then plainCamera = plain end
 end)
 
 -- ===== plein jour =====
@@ -838,6 +874,7 @@ local PAGES = {
 	{ "Vol", {
 		{ "BOOST", "Vitesse r\u{00E9}glable", "Coup\u{00E9} : vitesse d'origine du jeu" },
 		{ "AEROBATIC", "Vol acrobatique", "Q D : roulis   Z S : tangage" },
+		{ "CAMERA_ROLL", "Cam\u{00E9}ra inclin\u{00E9}e", "Suit les tonneaux de l'avion" },
 		{ "AUTO_LEVEL", "Remise \u{00E0} plat", "Au rel\u{00E2}chement des commandes" },
 		{ "GEAR_UP", "Train rentr\u{00E9}", "Touche G" },
 	} },
@@ -857,7 +894,7 @@ local PAGES = {
 local WIDTH, PAD, ROW, HEAD = 320, 16, 48, 58
 local DATA_Y, TABS_Y = HEAD, HEAD + 58
 local PAGE_Y = TABS_Y + 44
-local PAGE_H = 4 * ROW + 62
+local PAGE_H = 5 * ROW + 62
 local HEIGHT = PAGE_Y + PAGE_H + 44
 
 local gui = make("ScreenGui", { Name = "PlanePanel", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 50, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
@@ -943,11 +980,11 @@ for i, definition in ipairs(PAGES) do
 		button.MouseLeave:Connect(function() button.BackgroundTransparency = 1 end)
 		button.Activated:Connect(function() setOption(key, not CONFIG[key]) end)
 	end
-	rule(page, 4 * ROW)
+	rule(page, #definition[2] * ROW)
 end
 
 -- onglet Vol : vitesse du reacteur
-local slider = plain("TextButton", { Size = UDim2.new(1, 0, 0, 61), Position = UDim2.fromOffset(0, 4 * ROW + 1), BackgroundTransparency = 1 }, pages[1])
+local slider = plain("TextButton", { Size = UDim2.new(1, 0, 0, 61), Position = UDim2.fromOffset(0, 5 * ROW + 1), BackgroundTransparency = 1 }, pages[1])
 label(slider, "Vitesse du r\u{00E9}acteur", 14, C.dim, REGULAR, UDim2.fromOffset(PAD, 9), UDim2.fromOffset(180, 18))
 local speedText = label(slider, "", 15, C.text, MEDIUM, UDim2.new(1, -PAD - 80, 0, 9), UDim2.fromOffset(80, 18), RIGHT)
 local rail = plain("Frame", { Size = UDim2.new(1, -PAD * 2, 0, 3), Position = UDim2.fromOffset(PAD, 42), BackgroundColor3 = C.track }, slider)
@@ -1051,6 +1088,7 @@ env.PlaneAssistStop = function()
 	alive = false
 	for _, c in ipairs(connections) do c:Disconnect() end
 	pcall(function() RunService:UnbindFromRenderStep("AvionVuePilote") end)
+	pcall(function() RunService:UnbindFromRenderStep("AvionCameraAvant") end)
 	restoreTouch()
 	stopJets()
 	stopGun()
