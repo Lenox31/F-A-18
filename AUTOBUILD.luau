@@ -507,6 +507,17 @@ local function listBuilds()
 	table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
 	return out
 end
+-- un seul telechargement a la fois : deux HttpGet simultanes se perdent ou font planter MacSploit
+local fetching = false
+local function fetch(url)
+	local limit = os.clock() + 20
+	while fetching and os.clock() < limit do task.wait() end
+	fetching = true
+	local ok, text = pcall(function() return game:HttpGet(url) end)
+	fetching = false
+	if not ok then error(text, 0) end
+	return text
+end
 -- plans du depot GitHub : tout .Build depose dans le dossier plans/ apparait dans la liste
 local ONLINE = {
 	API = "https://api.github.com/repos/Lenox31/F-A-18/contents/plans?ref=main",
@@ -515,7 +526,7 @@ local ONLINE = {
 }
 local function listOnline()
 	local out = {}
-	local ok, files = pcall(function() return HttpService:JSONDecode(game:HttpGet(ONLINE.API)) end)
+	local ok, files = pcall(function() return HttpService:JSONDecode(fetch(ONLINE.API)) end)
 	if ok and type(files) == "table" then
 		for _, file in ipairs(files) do
 			if type(file) == "table" and type(file.name) == "string" and type(file.download_url) == "string" and file.name:lower():sub(-6) == ".build" then
@@ -531,7 +542,7 @@ end
 local onlineText = {}
 local function readEntry(entry)
 	if not entry.online then return readfile(entry.path) end
-	onlineText[entry.path] = onlineText[entry.path] or game:HttpGet(entry.path)
+	onlineText[entry.path] = onlineText[entry.path] or fetch(entry.path)
 	return onlineText[entry.path]
 end
 -- plan enregistre hors du terrain : on le recentre et on le pose au sol
@@ -558,7 +569,7 @@ end
 local function download(url)
 	if not url:match("^https://") then return false, "the link must start with https://" end
 	url = url:gsub("^https://github%.com/([^/]+)/([^/]+)/blob/", "https://raw.githubusercontent.com/%1/%2/")
-	local ok, text = pcall(function() return game:HttpGet(url) end)
+	local ok, text = pcall(fetch, url)
 	if not ok or type(text) ~= "string" then return false, "download failed" end
 	local raw = (url:gsub("[?#].*$", ""):match("([^/]+)$") or "import"):gsub("%%20", " "):gsub("%.[Bb]uild$", "")
 	local name = raw:gsub("[^%w%-_ ]", "_"):sub(1, 60)
