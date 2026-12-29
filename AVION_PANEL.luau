@@ -844,245 +844,315 @@ local function stopGun()
 end
 
 -- ===== interface =====
-local C = {
-	panel = Color3.fromRGB(19, 21, 24), field = Color3.fromRGB(27, 30, 34), line = Color3.fromRGB(43, 47, 53), track = Color3.fromRGB(56, 61, 69),
-	text = Color3.fromRGB(228, 231, 235), dim = Color3.fromRGB(134, 141, 151), accent = Color3.fromRGB(122, 162, 199), knob = Color3.fromRGB(236, 239, 243),
-	good = Color3.fromRGB(116, 176, 136), warn = Color3.fromRGB(205, 163, 92), bad = Color3.fromRGB(205, 104, 96),
-}
-local REGULAR, MEDIUM, BOLD = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
-local function make(class, properties, parent)
-	local o = Instance.new(class)
-	for key, value in pairs(properties) do o[key] = value end
-	o.Parent = parent
-	return o
-end
-local function round(o, radius) make("UICorner", { CornerRadius = UDim.new(0, radius) }, o) end
-local function label(parent, text, size, color, font, position, extent, align)
-	return make("TextLabel", { BackgroundTransparency = 1, Text = text, TextSize = size, TextColor3 = color, Font = font, Position = position, Size = extent,
-		TextXAlignment = align or Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }, parent)
-end
-local function plain(class, properties, parent)
-	properties.BorderSizePixel = 0
-	if class == "TextButton" then properties.AutoButtonColor = false properties.Text = properties.Text or "" end
-	return make(class, properties, parent)
-end
-local function animate(o, properties) TweenService:Create(o, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), properties):Play() end
-local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
+CONFIG.SOUND_MIX = math.clamp(math.floor(CONFIG.SOUND_MIX), 1, #MIXES)          -- un son enregistre peut ne plus exister
 
-CONFIG.SOUND_MIX = math.clamp(math.floor(CONFIG.SOUND_MIX), 1, #MIXES)
-local PAGES = {
-	{ "Vol", {
-		{ "BOOST", "Vitesse r\u{00E9}glable", "Coup\u{00E9} : vitesse d'origine du jeu" },
-		{ "AEROBATIC", "Vol acrobatique", "Q D : roulis   Z S : tangage" },
-		{ "CAMERA_ROLL", "Cam\u{00E9}ra inclin\u{00E9}e", "Suit les tonneaux de l'avion" },
-		{ "AUTO_LEVEL", "Remise \u{00E0} plat", "Au rel\u{00E2}chement des commandes" },
-		{ "GEAR_UP", "Train rentr\u{00E9}", "Touche G" },
-	} },
-	{ "Syst\u{00E8}me", {
-		{ "LIGHTEN", "All\u{00E8}gement automatique", "N\u{00E9}cessaire pour d\u{00E9}coller" },
-		{ "INFINITE_FUEL", "Carburant illimit\u{00E9}", "R\u{00E9}servoir maintenu plein" },
-		{ "INVINCIBLE", "Vol sans contact", "Traverse les obstacles" },
-		{ "GUN", "Canon M61", "Clic gauche, tir au viseur" },
-	} },
-	{ "Rendu", {
-		{ "PILOT_VIEW", "Vue pilote", "Premi\u{00E8}re personne, face au HUD" },
-		{ "JET_SOUND", "Son du r\u{00E9}acteur", "Remplace le bruit d'origine" },
-		{ "JET_FX", "Postcombustion", "Flammes \u{00E0} la place de la tra\u{00EE}n\u{00E9}e" },
-		{ "DAYLIGHT", "Lumi\u{00E8}re de jour", "Visible par toi seul" },
-	} },
-}
-local WIDTH, PAD, ROW, HEAD = 320, 16, 48, 58
-local DATA_Y, TABS_Y = HEAD, HEAD + 58
-local PAGE_Y = TABS_Y + 44
-local PAGE_H = 5 * ROW + 62
-local HEIGHT = PAGE_Y + PAGE_H + 44
-
-local gui = make("ScreenGui", { Name = "PlanePanel", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 50, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
-local card = plain("Frame", { Size = UDim2.fromOffset(WIDTH, HEIGHT), Position = UDim2.new(1, -WIDTH - 20, 0.5, -HEIGHT / 2), BackgroundColor3 = C.panel, ClipsDescendants = true, Active = true }, gui)
-round(card, 8)
-make("UIStroke", { Color = C.line, Thickness = 1 }, card)
-local scale = make("UIScale", {}, card)
-if workspace.CurrentCamera then scale.Scale = math.clamp((workspace.CurrentCamera.ViewportSize.Y - 40) / HEIGHT, 0.6, 1) end
-local function rule(parent, y) plain("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, y), BackgroundColor3 = C.line }, parent) end
-
--- en-tete
-local header = plain("TextButton", { Size = UDim2.new(1, 0, 0, HEAD), BackgroundTransparency = 1 }, card)
-label(header, "F/A-18", 18, C.text, BOLD, UDim2.fromOffset(PAD, 11), UDim2.fromOffset(120, 20))
-local dot = plain("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(PAD, 39), BackgroundColor3 = C.dim }, header)
-round(dot, 3)
-local statusLabel = label(header, "", 13, C.dim, REGULAR, UDim2.fromOffset(PAD + 13, 33), UDim2.new(1, -PAD * 2 - 13, 0, 18))
-local fold = plain("TextButton", { Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -PAD - 22, 0, 8), BackgroundTransparency = 1 }, header)
-plain("Frame", { Size = UDim2.fromOffset(12, 1), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.dim }, fold)
-local foldBar = plain("Frame", { Size = UDim2.fromOffset(1, 12), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.dim, Visible = false }, fold)
-setStatus = function(text)
-	statusLabel.Text = text
-	dot.BackgroundColor3 = text:find("^Avion pr") and C.good or (text:find("^Erreur") or text:find("ne passe pas")) and C.bad or text:find("^Actif") and C.dim or C.warn
-end
-
--- instruments
-rule(card, DATA_Y)
-local readings = {}
-for i, name in ipairs({ "VITESSE", "ALTITUDE", "CARBURANT" }) do
-	local x = (i - 1) / 3
-	local cell = plain("Frame", { Size = UDim2.new(1 / 3, 0, 0, 57), Position = UDim2.new(x, 0, 0, DATA_Y + 1), BackgroundTransparency = 1 }, card)
-	label(cell, name, 11, C.dim, MEDIUM, UDim2.fromOffset(PAD, 9), UDim2.new(1, -PAD, 0, 14))
-	readings[i] = label(cell, "-", 20, C.text, MEDIUM, UDim2.fromOffset(PAD, 24), UDim2.new(1, -PAD, 0, 24))
-	if i > 1 then plain("Frame", { Size = UDim2.fromOffset(1, 57), BackgroundColor3 = C.line }, cell) end
-end
-rule(card, TABS_Y)
-
--- onglets
-local pages, tabs = {}, {}
-local underline = plain("Frame", { Size = UDim2.new(1 / 3, 0, 0, 2), Position = UDim2.fromOffset(0, TABS_Y + 42), BackgroundColor3 = C.accent, ZIndex = 2 }, card)
-rule(card, TABS_Y + 43)
-local function showPage(index)
-	for i, page in ipairs(pages) do
-		page.Visible = i == index
-		tabs[i].TextColor3 = i == index and C.text or C.dim
+local function buildPanel()
+	local rgb, pos = Color3.fromRGB, UDim2.fromOffset
+	local C = {
+		text = rgb(241,248,255), dim = rgb(175,195,211), accent = rgb(95,232,224),
+		good = rgb(112,245,183), warn = rgb(255,201,109), bad = rgb(255,151,145),
+		field = rgb(39,60,78), dark = rgb(6,15,25), track = rgb(68,86,103),
+		knob = rgb(246,253,255),
+	}
+	local REGULAR, MEDIUM, BOLD = Enum.Font.BuilderSans, Enum.Font.BuilderSansMedium, Enum.Font.BuilderSansBold
+	local function make(class, properties, parent)
+		local o = Instance.new(class)
+		for key, value in pairs(properties) do o[key] = value end
+		o.Parent = parent
+		return o
 	end
-	animate(underline, { Position = UDim2.new((index - 1) / 3, 0, 0, TABS_Y + 42) })
-end
+	local function round(o, radius) make("UICorner", { CornerRadius = UDim.new(0, radius) }, o) end
+	local function label(parent, text, size, color, font, position, extent, align)
+		return make("TextLabel", { BackgroundTransparency = 1, Text = text, TextSize = size, TextColor3 = color, Font = font, Position = position, Size = extent,
+			TextXAlignment = align or Enum.TextXAlignment.Left, TextWrapped = true }, parent)
+	end
+	local function plain(class, properties, parent)
+		properties.BorderSizePixel = 0
+		if class == "TextButton" then properties.AutoButtonColor = false properties.Text = properties.Text or "" end
+		return make(class, properties, parent)
+	end
+	local function animate(o, properties) TweenService:Create(o, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), properties):Play() end
+	local RIGHT, CENTER = Enum.TextXAlignment.Right, Enum.TextXAlignment.Center
+	local PAGES = {
+		{ "Vol", {
+			{ "BOOST", "Vitesse r\u{00E9}glable", "Coup\u{00E9} : vitesse d'origine du jeu" },
+			{ "AEROBATIC", "Vol acrobatique", "Q D : roulis   Z S : tangage" },
+			{ "CAMERA_ROLL", "Cam\u{00E9}ra inclin\u{00E9}e", "Suit les tonneaux de l'avion" },
+			{ "AUTO_LEVEL", "Remise \u{00E0} plat", "Au rel\u{00E2}chement des commandes" },
+			{ "GEAR_UP", "Train rentr\u{00E9}", "Touche G" },
+		} },
+		{ "Syst\u{00E8}me", {
+			{ "LIGHTEN", "All\u{00E8}gement automatique", "N\u{00E9}cessaire pour d\u{00E9}coller" },
+			{ "INFINITE_FUEL", "Carburant illimit\u{00E9}", "R\u{00E9}servoir maintenu plein" },
+			{ "INVINCIBLE", "Vol sans contact", "Traverse les obstacles" },
+			{ "GUN", "Canon M61", "Clic gauche, tir au viseur" },
+		} },
+		{ "Rendu", {
+			{ "PILOT_VIEW", "Vue pilote", "Premi\u{00E8}re personne, face au HUD" },
+			{ "JET_SOUND", "Son du r\u{00E9}acteur", "Remplace le bruit d'origine" },
+			{ "JET_FX", "Postcombustion", "Flammes \u{00E0} la place de la tra\u{00EE}n\u{00E9}e" },
+			{ "DAYLIGHT", "Lumi\u{00E8}re de jour", "Visible par toi seul" },
+		} },
+	}
 
--- interrupteurs
-local toggles, onChange = {}, function() end
-local restoreActions = { INVINCIBLE = function(on) if not on then restoreTouch() end end, DAYLIGHT = setDaylight }
-local function paintToggle(key)
-	local t, on = toggles[key], CONFIG[key]
-	animate(t.track, { BackgroundColor3 = on and C.accent or C.track })
-	animate(t.knob, { Position = UDim2.fromOffset(on and 18 or 2, 2) })
-end
-local function setOption(key, on)
-	if key == "GEAR_UP" and on ~= CONFIG.GEAR_UP and not moveGear(on) then return end
-	CONFIG[key] = on
-	if restoreActions[key] then restoreActions[key](on) end
-	paintToggle(key)
-	if key == "JET_SOUND" or key == "JET_FX" then for _, rig in pairs(rigs) do muteRocket(rig.turbine) end end
-	onChange()
-	saveSettings()
-end
-for i, definition in ipairs(PAGES) do
-	tabs[i] = plain("TextButton", { Size = UDim2.new(1 / 3, 0, 0, 43), Position = UDim2.new((i - 1) / 3, 0, 0, TABS_Y + 1), BackgroundTransparency = 1, Text = definition[1], TextSize = 15, Font = MEDIUM, TextColor3 = C.dim }, card)
-	tabs[i].Activated:Connect(function() showPage(i) end)
-	local page = plain("Frame", { Size = UDim2.new(1, 0, 0, PAGE_H), Position = UDim2.fromOffset(0, PAGE_Y), BackgroundTransparency = 1, Visible = false }, card)
-	pages[i] = page
-	for n, row in ipairs(definition[2]) do
-		local key = row[1]
-		local button = plain("TextButton", { Size = UDim2.new(1, 0, 0, ROW), Position = UDim2.fromOffset(0, (n - 1) * ROW), BackgroundColor3 = C.field, BackgroundTransparency = 1 }, page)
-		label(button, row[2], 15, C.text, MEDIUM, UDim2.fromOffset(PAD, 7), UDim2.new(1, -PAD * 2 - 48, 0, 18))
-		label(button, row[3], 13, C.dim, REGULAR, UDim2.fromOffset(PAD, 25), UDim2.new(1, -PAD * 2 - 48, 0, 16))
-		local track = plain("Frame", { Size = UDim2.fromOffset(36, 20), Position = UDim2.new(1, -PAD - 36, 0.5, -10), BackgroundColor3 = C.track }, button)
-		round(track, 10)
-		local knob = plain("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(2, 2), BackgroundColor3 = C.knob }, track)
-		round(knob, 8)
-		toggles[key] = { track = track, knob = knob }
+	local WIDTH, HEIGHT, ROW, TABS_Y = 388, 590, 52, 156
+	local function box(parent, name, x,y,w,h, color, alpha, radius, clickable)
+		local o = plain(clickable and "TextButton" or "Frame", {
+			Name = name, Position = pos(x,y), Size = pos(w,h),
+			BackgroundColor3 = color, BackgroundTransparency = alpha,
+		}, parent)
+		if radius then round(o, radius) end
+		return o
+	end
+	local function caption(parent, text, x,y,w,h, size, color, font, align)
+		return label(parent, text, size, color, font or MEDIUM, pos(x,y), pos(w,h), align)
+	end
+	local function edge(o, color, alpha)
+		return make("UIStroke", { Color = color, Transparency = alpha, Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+	end
+	local function shine(o, angle, tint, transparency)
+		make("UIGradient", { Rotation = angle, Color = tint, Transparency = transparency }, o)
+	end
+	local function hover(o, idle, active)
+		o.MouseEnter:Connect(function() animate(o, {BackgroundTransparency = active}) end)
+		o.MouseLeave:Connect(function() animate(o, {BackgroundTransparency = idle}) end)
+	end
+	local function beam(parent, x,y,w, color)
+		local line = box(parent, "Liseret", x,y,w,1, color, 0)
+		shine(line, 0, colors(C.text,C.knob), fades(1,0.28,0,0.28,1))
+	end
+	local function fit(o, maxSize)
+		o.TextScaled = true
+		make("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = 1 }, o)
+		return o
+	end
+
+	-- Verre fume et reflet oblique
+	local gui = make("ScreenGui", { Name = "PlanePanel", ResetOnSpawn = false, IgnoreGuiInset = true,
+		DisplayOrder = 50, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, nil)
+	local card = box(gui, "Cockpit", 0,0,WIDTH,HEIGHT, C.knob, 0.055, 18)
+	card.Active, card.ClipsDescendants = true, true
+	shine(card, 67, colors(rgb(39,61,79),rgb(18,33,48),rgb(11,21,34),rgb(16,28,42)), fades(0,0.02,0))
+	shine(edge(card,C.knob,0.1), 56, colors(C.text,C.accent,C.dim,C.text), fades(0.1,0.68,0.86,0.5))
+	local glass = box(card, "Reflet", 0,0,WIDTH,HEIGHT, C.knob, 0,18)
+	glass.Size = UDim2.fromScale(1,1)
+	shine(glass, 32, colors(C.text,C.dim), fades(0.94,0.98,0.91,0.997,1,1,0.97))
+	beam(card,28,1,240,C.accent)
+	local scale = make("UIScale", {}, card)
+
+	local header = box(card,"Entete",0,0,330,82,C.dark,1,nil,true)
+	for i = 0,2 do
+		local stripe = box(header,"Insigne",23+i*7,19,4,19,C.accent,i*0.24,2)
+		stripe.Rotation = 24
+	end
+	caption(header,"F/A-18",55,11,101,34,24,C.text,BOLD)
+	caption(header,"COMMANDES DE VOL",158,15,165,26,12,C.dim,BOLD)
+	local dot = box(header,"Etat",21,58,7,7,C.dim,0,4)
+	local statusLabel = fit(caption(header,"",37,42,291,38,14,C.text,REGULAR),14)
+	local fold = box(card,"Repli",338,17,32,32,C.field,0.25,10,true)
+	edge(fold,C.dim,0.74)
+	hover(fold,0.25,0)
+	box(fold,"Moins",9,15,14,2,C.text,0,1)
+	local foldBar = box(fold,"Plus",15,9,2,14,C.text,0,1)
+	foldBar.Visible = false
+	setStatus = function(text)
+		statusLabel.Text = text
+		dot.BackgroundColor3 = text:find("^Avion pr") and C.good or (text:find("^Erreur") or text:find("ne passe pas")) and C.bad or text:find("^Actif") and C.dim or C.warn
+	end
+
+	local instruments = box(card,"Mesures",14,82,360,62,C.dark,0.14,12)
+	edge(instruments,C.dim,0.81)
+	beam(instruments,15,0,330,C.accent)
+	local readings = {}
+	for i, name in ipairs({"VITESSE","ALTITUDE","CARBURANT"}) do
+		local x = (i-1)*120
+		if i > 1 then box(instruments,"Separation",x,13,1,36,C.dim,0.79) end
+		caption(instruments,name,x+4,7,112,16,11,C.dim,BOLD,CENTER)
+		readings[i] = fit(caption(instruments,"-",x+4,23,112,33,24,C.accent,BOLD,CENTER),24)
+	end
+
+	local pages, tabs = {}, {}
+	local nav = box(card,"Navigation",14,160,360,40,C.dark,0.32,11)
+	local selected = box(nav,"Selection",3,3,118,34,C.accent,0.8,9)
+	edge(selected,C.accent,0.59)
+	beam(selected,10,33,98,C.accent)
+	local function showPage(index)
+		if not pages[index] then return end
+		for i, page in ipairs(pages) do
+			page.Visible = i == index
+			tabs[i].TextColor3 = i == index and C.accent or C.dim
+		end
+		animate(selected,{Position = pos(3+(index-1)*118,3)})
+	end
+	local toggles, onChange = {}, function() end
+	local restoreActions = { INVINCIBLE = function(on) if not on then restoreTouch() end end, DAYLIGHT = setDaylight }
+	local function paintToggle(key)
+		local t, on = toggles[key], CONFIG[key]
+		animate(t.track, { BackgroundColor3 = on and C.accent or C.track })
+		animate(t.knob, { BackgroundColor3 = on and C.dark or C.knob, Position = UDim2.fromOffset(on and 23 or 3, 3) })
+	end
+	local function setOption(key, on)
+		if key == "GEAR_UP" and on ~= CONFIG.GEAR_UP and not moveGear(on) then return end
+		CONFIG[key] = on
+		if restoreActions[key] then restoreActions[key](on) end
 		paintToggle(key)
-		button.MouseEnter:Connect(function() button.BackgroundTransparency = 0 end)
-		button.MouseLeave:Connect(function() button.BackgroundTransparency = 1 end)
-		button.Activated:Connect(function() setOption(key, not CONFIG[key]) end)
+		if key == "JET_SOUND" or key == "JET_FX" then for _, rig in pairs(rigs) do muteRocket(rig.turbine) end end
+		onChange()
+		saveSettings()
 	end
-	rule(page, #definition[2] * ROW)
-end
 
--- onglet Vol : vitesse du reacteur
-local slider = plain("TextButton", { Size = UDim2.new(1, 0, 0, 61), Position = UDim2.fromOffset(0, 5 * ROW + 1), BackgroundTransparency = 1 }, pages[1])
-label(slider, "Vitesse du r\u{00E9}acteur", 14, C.dim, REGULAR, UDim2.fromOffset(PAD, 9), UDim2.fromOffset(180, 18))
-local speedText = label(slider, "", 15, C.text, MEDIUM, UDim2.new(1, -PAD - 80, 0, 9), UDim2.fromOffset(80, 18), RIGHT)
-local rail = plain("Frame", { Size = UDim2.new(1, -PAD * 2, 0, 3), Position = UDim2.fromOffset(PAD, 42), BackgroundColor3 = C.track }, slider)
-local fill = plain("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.accent }, rail)
-local thumb = plain("Frame", { Size = UDim2.fromOffset(14, 14), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = C.knob }, rail)
-round(thumb, 7)
-local function drawSpeed()
-	local t = (CONFIG.SPEED - CONFIG.SPEED_MIN) / (CONFIG.SPEED_MAX - CONFIG.SPEED_MIN)
-	fill.Size = UDim2.fromScale(t, 1)
-	thumb.Position = UDim2.fromScale(t, 0.5)
-	speedText.Text = tostring(CONFIG.SPEED)
-	fill.BackgroundColor3 = CONFIG.BOOST and C.accent or C.dim
-	speedText.TextColor3 = CONFIG.BOOST and C.text or C.dim
-end
-onChange = drawSpeed
-drawSpeed()
-local function slideTo(x)
-	local t = math.clamp((x - rail.AbsolutePosition.X) / math.max(rail.AbsoluteSize.X, 1), 0, 1)
-	local raw = CONFIG.SPEED_MIN + t * (CONFIG.SPEED_MAX - CONFIG.SPEED_MIN)
-	CONFIG.SPEED = math.clamp(math.floor(raw / CONFIG.SPEED_STEP + 0.5) * CONFIG.SPEED_STEP, CONFIG.SPEED_MIN, CONFIG.SPEED_MAX)
+	for i, definition in ipairs(PAGES) do
+		local tab = box(nav,"Onglet",3+(i-1)*118,3,118,34,C.text,1,9,true)
+		hover(tab,1,0.94)
+		tabs[i] = caption(tab,definition[1],0,0,118,34,15,C.dim,BOLD,CENTER)
+		tab.Activated:Connect(function() showPage(i) end)
+		local page = box(card,definition[1],14,209,360,327,C.dark,1)
+		page.Visible = false
+		pages[i] = page
+		for n, row in ipairs(definition[2]) do
+			local key = row[1]
+			local button = box(page,key,0,(n-1)*ROW,360,ROW,C.text,1,9,true)
+			hover(button,1,0.94)
+			caption(button,row[2],10,4,282,23,16,C.text,BOLD)
+			caption(button,row[3],10,26,282,20,13,C.dim,REGULAR)
+			local track = box(button,"Etat",306,14,44,24,C.track,0,12)
+			edge(track,C.text,0.78)
+			shine(track,90,colors(C.knob,C.dim),fades(0,0.04))
+			local knob = box(track,"Bouton",3,3,18,18,C.knob,0,9)
+			toggles[key] = { track = track, knob = knob }
+			paintToggle(key)
+			button.Activated:Connect(function() setOption(key, not CONFIG[key]) end)
+			if n < #definition[2] then box(button,"Filet",10,51,340,1,C.dim,0.89) end
+		end
+	end
+
+	local slider = box(pages[1],"Vitesse",0,263,360,62,C.dark,0.34,11,true)
+	caption(slider,"Vitesse cible",14,5,220,25,14,C.dim)
+	local speedText = caption(slider,"",238,5,108,25,18,C.text,BOLD,RIGHT)
+	local rail = box(slider,"Rail",17,41,326,5,C.track,0,3)
+	local fill = box(rail,"Niveau",0,0,0,5,C.accent,0,3)
+	local thumb = box(rail,"Curseur",0,0,16,16,C.knob,0,8)
+	thumb.AnchorPoint = Vector2.new(0.5,0.5)
+	edge(thumb,C.accent,0.22)
+	local function drawSpeed()
+		local t = (CONFIG.SPEED - CONFIG.SPEED_MIN) / (CONFIG.SPEED_MAX - CONFIG.SPEED_MIN)
+		fill.Size = UDim2.fromScale(t, 1)
+		thumb.Position = UDim2.fromScale(t, 0.5)
+		speedText.Text = tostring(CONFIG.SPEED)
+		fill.BackgroundColor3 = CONFIG.BOOST and C.accent or C.dim
+		speedText.TextColor3 = CONFIG.BOOST and C.text or C.dim
+	end
+	onChange = drawSpeed
 	drawSpeed()
-end
+	local function slideTo(x)
+		local t = math.clamp((x - rail.AbsolutePosition.X) / math.max(rail.AbsoluteSize.X, 1), 0, 1)
+		local raw = CONFIG.SPEED_MIN + t * (CONFIG.SPEED_MAX - CONFIG.SPEED_MIN)
+		CONFIG.SPEED = math.clamp(math.floor(raw / CONFIG.SPEED_STEP + 0.5) * CONFIG.SPEED_STEP, CONFIG.SPEED_MIN, CONFIG.SPEED_MAX)
+		drawSpeed()
+	end
 
--- onglet Systeme : aide au decollage
-label(pages[2], "Avant Launch, attends que l'\u{00E9}tat indique \u{00AB} Avion pr\u{00EA}t \u{00BB}.", 13, C.dim, REGULAR, UDim2.fromOffset(PAD, 4 * ROW + 1), UDim2.new(1, -PAD * 2, 0, 60)).TextWrapped = true
-
--- onglet Rendu : choix du son
-label(pages[3], "Son", 14, C.dim, REGULAR, UDim2.fromOffset(PAD, 4 * ROW + 1), UDim2.fromOffset(60, 60))
-local mixText = label(pages[3], "", 14, C.text, MEDIUM, UDim2.new(1, -PAD - 190, 0, 4 * ROW + 1), UDim2.fromOffset(162, 60), CENTER)
-local function setMix(index)
-	CONFIG.SOUND_MIX = (index - 1) % #MIXES + 1
+	local note = box(pages[2],"Conseil",0,222,360,88,C.dark,0.36,12)
+	caption(note,"AVANT LE D\u{00C9}COLLAGE",16,9,328,20,12,C.accent,BOLD)
+	caption(note,"Attends que le panneau indique \u{00AB} Avion pr\u{00EA}t \u{00BB}\navant de lancer l'avion.",16,31,328,45,14,C.text,REGULAR)
+	local audio = box(pages[3],"Profil",0,222,360,88,C.dark,0.36,12)
+	caption(audio,"PROFIL SONORE",16,8,328,20,12,C.dim,BOLD,CENTER)
+	local mixText = fit(caption(audio,"",60,32,240,40,17,C.text,BOLD,CENTER),17)
+	local function setMix(index)
+		CONFIG.SOUND_MIX = (index - 1) % #MIXES + 1
+		mixText.Text = MIXES[CONFIG.SOUND_MIX][1]
+		saveSettings()
+	end
 	mixText.Text = MIXES[CONFIG.SOUND_MIX][1]
-	saveSettings()
-end
-mixText.Text = MIXES[CONFIG.SOUND_MIX][1]
-for _, step in ipairs({ { -1, "<", UDim2.new(1, -PAD - 218, 0, 4 * ROW + 17) }, { 1, ">", UDim2.new(1, -PAD - 28, 0, 4 * ROW + 17) } }) do
-	local b = plain("TextButton", { Size = UDim2.fromOffset(28, 28), Position = step[3], BackgroundColor3 = C.field, Text = step[2], TextSize = 15, Font = MEDIUM, TextColor3 = C.dim }, pages[3])
-	round(b, 4)
-	b.Activated:Connect(function() setMix(CONFIG.SOUND_MIX + step[1]) end)
-end
 
--- pied
-rule(card, HEIGHT - 44)
-label(card, "Maj droite : masquer", 13, C.dim, REGULAR, UDim2.new(0, PAD, 0, HEIGHT - 43), UDim2.fromOffset(170, 42))
-local stop = plain("TextButton", { Size = UDim2.fromOffset(110, 42), Position = UDim2.new(1, -PAD - 110, 0, HEIGHT - 43), BackgroundTransparency = 1, Text = "Tout arr\u{00EA}ter", TextSize = 14, Font = MEDIUM, TextColor3 = C.bad, TextXAlignment = RIGHT }, card)
+	for _, step in ipairs({-1,1}) do
+		local b = box(audio,"Changer",step == -1 and 14 or 306,32,40,40,C.field,0.2,10,true)
+		hover(b,0.2,0)
+		for _, side in ipairs({-1,1}) do
+			local bar = box(b,"Chevron",15,19+side*3,10,2,C.accent,0,1)
+			bar.Rotation = -side*step*42
+		end
+		b.Activated:Connect(function() setMix(CONFIG.SOUND_MIX + step) end)
+	end
+	box(card,"Filet",18,542,352,1,C.dim,0.83)
+	local keycap = box(card,"Raccourci",20,554,82,24,C.field,0.4,6)
+	edge(keycap,C.dim,0.72)
+	caption(keycap,"Maj droite",0,0,82,24,13,C.text,MEDIUM,CENTER)
+	caption(card,"Masquer",112,552,94,28,13,C.dim)
+	local stop = box(card,"Arret",246,550,124,32,C.bad,0.92,9,true)
+	edge(stop,C.bad,0.7)
+	hover(stop,0.92,0.8)
+	box(stop,"Carre",13,12,8,8,C.bad,0,2)
+	caption(stop,"Tout arr\u{00EA}ter",29,0,92,32,14,C.bad,BOLD)
 
--- glisser, replier, afficher
-local dragging, sliding
-local function isPress(input) return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch end
-connect(header.InputBegan, function(input) if isPress(input) then dragging = { input.Position, card.Position } end end)
-connect(slider.InputBegan, function(input) if isPress(input) then sliding = true slideTo(input.Position.X) end end)
-connect(UserInputService.InputChanged, function(input)
-	if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-	if sliding then
-		slideTo(input.Position.X)
-	elseif dragging then
-		local d, p = input.Position - dragging[1], dragging[2]
-		card.Position = UDim2.new(p.X.Scale, p.X.Offset + d.X, p.Y.Scale, p.Y.Offset + d.Y)
+	local function place(x,y)
+		local viewport = gui.AbsoluteSize
+		if viewport.X <= 0 or viewport.Y <= 0 then return end
+		local s = math.clamp(math.min((viewport.X-24)/WIDTH,(viewport.Y-24)/HEIGHT),0.01,1)
+		scale.Scale = s
+		local right, bottom = viewport.X-WIDTH*s-12, viewport.Y-HEIGHT*s-12
+		card.Position = pos(math.clamp(x or right,12,math.max(12,right)),
+			math.clamp(y or (bottom+12)/2,12,math.max(12,bottom)))
 	end
-end)
-connect(UserInputService.InputEnded, function(input)
-	if not isPress(input) then return end
-	if sliding then saveSettings() end
-	dragging, sliding = nil, nil
-end)
-connect(UserInputService.InputBegan, function(input, typing)
-	if typing then return end
-	if input.KeyCode == Enum.KeyCode.RightShift then gui.Enabled = not gui.Enabled end
-	if input.KeyCode == CONFIG.GEAR_KEY and gearPlane then setOption("GEAR_UP", not CONFIG.GEAR_UP) end
-end)
-local folded = false
-fold.Activated:Connect(function()
-	folded = not folded
-	foldBar.Visible = folded
-	animate(card, { Size = UDim2.fromOffset(WIDTH, folded and TABS_Y or HEIGHT) })
-end)
-overPanel = function(x, y)
-	if not gui.Enabled then return false end
-	local p, size = card.AbsolutePosition + game:GetService("GuiService"):GetGuiInset(), card.AbsoluteSize
-	return x >= p.X and x <= p.X + size.X and y >= p.Y and y <= p.Y + size.Y
+	local dragging, sliding
+	local function isPress(input) return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch end
+	connect(header.InputBegan, function(input) if isPress(input) then dragging = { input.Position, card.Position } end end)
+	connect(slider.InputBegan, function(input) if isPress(input) then sliding = true slideTo(input.Position.X) end end)
+	connect(UserInputService.InputChanged, function(input)
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
+		if sliding then
+			slideTo(input.Position.X)
+		elseif dragging then
+			local d, p = input.Position - dragging[1], dragging[2]
+			place(p.X.Offset + d.X, p.Y.Offset + d.Y)
+		end
+	end)
+	connect(UserInputService.InputEnded, function(input)
+		if not isPress(input) then return end
+		if sliding then saveSettings() end
+		dragging, sliding = nil, nil
+	end)
+	connect(UserInputService.InputBegan, function(input, typing)
+		if typing then return end
+		if input.KeyCode == Enum.KeyCode.RightShift then gui.Enabled = not gui.Enabled end
+		if input.KeyCode == CONFIG.GEAR_KEY and gearPlane then setOption("GEAR_UP", not CONFIG.GEAR_UP) end
+	end)
+	local folded = false
+	fold.Activated:Connect(function()
+		folded = not folded
+		foldBar.Visible = folded
+		animate(card, { Size = UDim2.fromOffset(WIDTH, folded and TABS_Y or HEIGHT) })
+	end)
+	overPanel = function(x, y)
+		if not gui.Enabled then return false end
+		local p, size = card.AbsolutePosition + game:GetService("GuiService"):GetGuiInset(), card.AbsoluteSize
+		return x >= p.X and x <= p.X + size.X and y >= p.Y and y <= p.Y + size.Y
+	end
+	local nextReading = 0
+	connect(RunService.Heartbeat, function()
+		if os.clock() < nextReading or not gui.Enabled then return end
+		nextReading = os.clock() + 0.1
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local seatPart = humanoid and humanoid.SeatPart
+		if seatPart and seatPart.Parent and seatPart.Parent.Name == "PilotSeat" then
+			readings[1].Text = tostring(math.floor(seatPart.AssemblyLinearVelocity.Magnitude + 0.5))
+			readings[2].Text = tostring(math.floor(seatPart.Position.Y + 0.5))
+			readings[3].Text = turbines[1] and turbines[1].Parent and math.clamp(math.floor(turbines[1].Value / CONFIG.FUEL * 100 + 0.5), 0, 100) .. " %" or "-"
+		else
+			for _, r in ipairs(readings) do r.Text = "-" end
+		end
+	end)
+	showPage(1)
+	gui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+	connect(gui:GetPropertyChangedSignal("AbsoluteSize"), function()
+		place(card.Position.X.Offset, card.Position.Y.Offset)
+	end)
+	place()
+	setDaylight(CONFIG.DAYLIGHT)
+
+	return setOption, paintToggle, setMix, showPage, card, gui, stop
 end
-local nextReading = 0
-connect(RunService.Heartbeat, function()
-	if os.clock() < nextReading or not gui.Enabled then return end
-	nextReading = os.clock() + 0.1
-	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-	local seatPart = humanoid and humanoid.SeatPart
-	if seatPart and seatPart.Parent and seatPart.Parent.Name == "PilotSeat" then
-		readings[1].Text = tostring(math.floor(seatPart.AssemblyLinearVelocity.Magnitude + 0.5))
-		readings[2].Text = tostring(math.floor(seatPart.Position.Y + 0.5))
-		readings[3].Text = turbines[1] and turbines[1].Parent and math.clamp(math.floor(turbines[1].Value / CONFIG.FUEL * 100 + 0.5), 0, 100) .. " %" or "-"
-	else
-		for _, r in ipairs(readings) do r.Text = "-" end
-	end
-end)
-showPage(1)
-gui.Parent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
-setDaylight(CONFIG.DAYLIGHT)
+local setOption, paintToggle, setMix, showPage, card, gui, stop = buildPanel()
 
 env.PlaneAssistStop = function()
 	alive = false
