@@ -1179,6 +1179,7 @@ task.spawn(function()
 		local ok, err = pcall(function()
 			local root = folder()
 			if not root then return end
+			if env.AutobuildBusy then say("Construction en cours") return end          -- AUTOBUILD tient les outils : on ne les range pas
 			table.clear(turbines)
 			for _, model in ipairs(root:GetChildren()) do
 				local fuel = model.Name == "JetTurbine" and model:FindFirstChild("Fuel")
