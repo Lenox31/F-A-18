@@ -12,6 +12,8 @@ Appels du jeu, verifies en jeu les 28 et 29/12/2026 ; ils dependent de la versio
   PropertiesTool.SetPropertieRF(nom, models, valeur ou rien)      rien = bascule vrai / faux
   BindTool.RF({ [action] = { valeurs Bind } }, commandes, touches, false, siege)
   DeleteTool.RF(model)
+Boutique, PAS encore verifiee en jeu (relevee dans des scripts publics le 01/01/2027) :
+  workspace.ItemBoughtFromShop(nom, nombre de lots)      or du joueur : Data.Gold
 ]]
 local CONFIG = {
 	FOLDERS = { "_luau.pro - FILE MARKET", "AUTOBUILD", "" },
@@ -23,6 +25,9 @@ local CONFIG = {
 	MOVE_STEP = 5,          -- studs par clic
 	POSITION_TOLERANCE = 0.06, SIZE_TOLERANCE = 0.06,
 	KEY = Enum.KeyCode.F4,
+	SHOP_REMOTE = "ItemBoughtFromShop",
+	SHOP = { MetalBlock = true, IceBlock = true, FabricBlock = true, ObsidianBlock = true, GlassBlock = true },   -- noms acceptes par la boutique d'apres les scripts publics
+	SHOP_WAIT = 5, SHOP_PAUSE = 0.4, SHOP_REQUESTS = 150,          -- attente d'une livraison, pause entre achats (secondes), achats maximum par type
 }
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -455,6 +460,93 @@ local function clearPlot()
 	return count
 end
 
+-- ===== boutique =====
+-- prix et taille des lots : jamais supposes, mesures sur un premier lot puis gardes pour la session
+local shop = {}          -- type -> { price, lot }
+local function gold()
+	local data = player:FindFirstChild("Data")
+	local value = data and data:FindFirstChild("Gold")
+	return value and tonumber(value.Value) or nil
+end
+local function shortage(items)
+	local need, order = survey(items)
+	local buyable, others = {}, {}
+	for _, kind in ipairs(order) do
+		if owned(kind) < need[kind] then table.insert(CONFIG.SHOP[kind] and template(kind) and buyable or others, { kind = kind, need = need[kind] }) end
+	end
+	return buyable, others
+end
+local function lotsFor(entry) return math.max(0, math.ceil((entry.need - owned(entry.kind)) / shop[entry.kind].lot)) end
+-- or encore necessaire ; nil si un prix n'est pas encore connu
+local function shopCost(buyable)
+	local total = 0
+	for _, entry in ipairs(buyable) do
+		if not shop[entry.kind] then return nil end
+		total += lotsFor(entry) * shop[entry.kind].price
+	end
+	return total
+end
+-- un achat, puis ce qui a vraiment change : pieces recues, or depense
+local function purchase(kind, lots)
+	local remote = workspace:FindFirstChild(CONFIG.SHOP_REMOTE)
+	if not remote then error("the shop call was not found in this game version", 0) end
+	local stock, money = owned(kind), gold()
+	if not money then error("your gold was not found", 0) end
+	if remote:IsA("RemoteFunction") then invoke(remote, kind, lots) else remote:FireServer(kind, lots) end
+	waitUntil(CONFIG.SHOP_WAIT, function() return owned(kind) > stock and gold() < money end)
+	local start, before = os.clock(), nil
+	repeat          -- livraison finie quand le stock et l'or ne bougent plus : un lot mal mesure ferait trop acheter
+		before = { owned(kind), gold() }
+		task.wait(CONFIG.SHOP_PAUSE)
+	until (owned(kind) == before[1] and gold() == before[2]) or os.clock() - start > CONFIG.SHOP_WAIT * 2
+	return owned(kind) - stock, money - (gold() or money)
+end
+local function buyMissing(items)
+	local buyable, others = shortage(items)
+	local spent = 0
+	local function check(kind, got, paid)
+		spent += math.max(0, paid)
+		if got <= 0 and paid > 0 then error(("%s: %d gold spent but nothing received, stopped"):format(kind, paid), 0) end
+	end
+	-- 1. un lot de chaque type inconnu, pour connaitre le prix total avant de depenser le reste
+	for _, entry in ipairs(buyable) do
+		if state.stop then return spent, others, false end
+		if not shop[entry.kind] then
+			ui.status("Checking the price of " .. entry.kind, "work")
+			local got, paid = purchase(entry.kind, 1)
+			check(entry.kind, got, paid)
+			if got <= 0 then error(entry.kind .. ": purchase refused (not enough gold, or not sold)", 0) end
+			if paid <= 0 then error(entry.kind .. ": price could not be read, stopped", 0) end
+			shop[entry.kind] = { price = paid, lot = got }
+		end
+	end
+	local total = shopCost(buyable)
+	if total > (gold() or 0) then error(("Need %d gold, you have %d"):format(total, gold() or 0), 0) end
+	-- 2. le reste, en reverifiant le stock et l'or apres chaque achat
+	for index, entry in ipairs(buyable) do
+		local known, single = shop[entry.kind], false
+		for _ = 1, CONFIG.SHOP_REQUESTS do
+			local lots = lotsFor(entry)
+			if lots == 0 or state.stop then break end
+			if single then lots = 1 end
+			ui.status(("Buying %s: %d / %d"):format(entry.kind, owned(entry.kind), entry.need), "work")
+			ui.progress((index - 1 + math.min(1, owned(entry.kind) / entry.need)) / #buyable)
+			local got, paid = purchase(entry.kind, lots)
+			check(entry.kind, got, paid)
+			if paid > lots * known.price then
+				shop[entry.kind] = nil
+				error(entry.kind .. ": the price went up, stopped", 0)
+			end
+			if got <= 0 then
+				if single then error(entry.kind .. ": purchase refused", 0) end
+				single = true          -- plusieurs lots d'un coup refuses : un par un
+			end
+		end
+	end
+	local complete = #(shortage(items)) == 0
+	return spent, others, complete
+end
+
 -- ===== apercu (local) =====
 local ghost
 local function dropGhost() if ghost then ghost:Destroy() ghost = nil end end
@@ -704,6 +796,11 @@ edge(detail, C.dim, 0.82)
 local nameLabel = label(detail, "No plan selected", 14, 8, 332, 24, 17, C.text, BOLD)
 local countLabel = label(detail, "Pick a plan from the list.", 14, 32, 332, 20, 14, C.dim)
 local needLabel = label(detail, "", 14, 53, 332, 50, 13, C.dim)
+local buy = box(detail, 238, 10, 110, 30, C.accent, 0.82, 8, "TextButton")
+edge(buy, C.accent, 0.55)
+hover(buy, 0.82, 0.65)
+local buyText = label(buy, "Buy missing", 0, 0, 110, 30, 13, C.accent, MEDIUM, CENTER)
+buy.Visible = false
 needLabel.TextWrapped, needLabel.TextYAlignment, needLabel.TextTruncate = true, Enum.TextYAlignment.Top, Enum.TextTruncate.AtEnd
 
 -- placement
@@ -770,6 +867,9 @@ ui.refresh = function()
 			needLabel.Text, needLabel.TextColor3 = "Enough blocks.  " .. table.concat(parts, "   "), C.dim
 		end
 	end
+	local canBuy = state.items ~= nil and not state.busy and #(shortage(state.items)) > 0
+	buy.Visible = canBuy
+	nameLabel.Size, countLabel.Size = pos(canBuy and 216 or 332, 24), pos(canBuy and 216 or 332, 20)
 	goText.Text = state.busy and "Stop" or (#missing > 0 and state.items) and "Autobuild without them" or "Autobuild"
 	go.BackgroundColor3 = state.busy and C.bad or state.items and C.accent or C.track
 end
@@ -885,6 +985,27 @@ go.Activated:Connect(function()
 		end)
 	end
 end)
+local buyUntil, buyFor = 0, nil
+buy.Activated:Connect(function()
+	if state.busy or not state.items then return end
+	if os.clock() > buyUntil or buyFor ~= state.items then          -- deux clics : l'or depense ne revient pas
+		buyUntil, buyFor = os.clock() + 6, state.items
+		local cost = shopCost((shortage(state.items)))
+		buyText.Text = "Spend gold?"
+		ui.status(cost and ("Costs %d gold, you have %d"):format(cost, gold() or 0) or ("Price checked on 1 lot each. You have %d gold"):format(gold() or 0), "work")
+		local mine = buyUntil
+		task.delay(6, function() if buyUntil == mine then buyText.Text = "Buy missing" end end)
+		return
+	end
+	buyUntil = 0
+	buyText.Text = "Buy missing"
+	run(function()
+		local spent, others, complete = buyMissing(state.items)
+		local text = ("%d gold spent"):format(spent)
+		if #others > 0 then text ..= (", %d %s not in the shop"):format(#others, #others == 1 and "type" or "types") end
+		ui.status((state.stop and "Stopped: " or "Done: ") .. text, (complete and #others == 0) and "good" or "bad")
+	end)
+end)
 local confirmUntil = 0
 clear.Activated:Connect(function()
 	if state.busy then return end
@@ -929,7 +1050,7 @@ env.AutobuildStop = function()
 	if gui then gui:Destroy() else body:Destroy() ui.status("Autobuild is not loaded", "idle") end
 	env.AutobuildStop, env.Autobuild = nil, nil
 end
-env.Autobuild = { state = state, config = CONFIG, refresh = function() ui.refresh() end, drop = function(models) local remote = heldRemote("DeleteTool") parallel(models, function(m) if m.Parent then invoke(remote, m) end end) end, choose = choose, builds = function() return builds end, build = function() return build(state.items) end, clear = clearPlot, card = card, survey = survey, run = run }
+env.Autobuild = { state = state, config = CONFIG, refresh = function() ui.refresh() end, drop = function(models) local remote = heldRemote("DeleteTool") parallel(models, function(m) if m.Parent then invoke(remote, m) end end) end, choose = choose, builds = function() return builds end, build = function() return build(state.items) end, clear = clearPlot, buy = function() return buyMissing(state.items) end, card = card, survey = survey, run = run }
 paintPreview()
 rescan()
 ui.refresh()

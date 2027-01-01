@@ -1,5 +1,5 @@
 --[[
-Fenetre du F/A-18 -> Build a Boat for Treasure. L'onglet Build est rempli par AUTOBUILD.luau : lancer LANCER.luau pour avoir tout.
+Fenetre du F/A-18 -> Build a Boat for Treasure. L'onglet Autobuild est rempli par AUTOBUILD.luau ; si LANCER.luau ne l'a pas charge, le panneau s'en occupe.
 Maj droite : afficher ou cacher. Glisser l'en-tete pour deplacer. Les reglages sont gardes dans AVION_PANEL_reglages.json.
 L'allegement passe par le PropertiesTool du jeu ; si l'avion est deja lance, il est fait en local. Le reste est local.
 Relancer le script l'arrete proprement avant de le redemarrer.
@@ -17,6 +17,8 @@ local CONFIG = {
 	WHEEL_MASS = 50, TURBINE_MASS = 40,
 	HEAVY = 1200,           -- au-dela, l'avion est considere comme non allege
 	FUEL = 90,
+	AUTOBUILD_URL = "https://raw.githubusercontent.com/Lenox31/F-A-18/main/AUTOBUILD.luau",
+	AUTOBUILD_GRACE = 3, AUTOBUILD_TIMEOUT = 45,          -- secondes laissees a LANCER pour l'ouvrir, puis par telechargement
 }
 local SAVED = { "LIGHTEN", "INFINITE_FUEL", "AUTO_LEVEL", "INVINCIBLE", "PILOT_VIEW", "BOOST", "DAYLIGHT", "AEROBATIC", "CAMERA_ROLL", "JET_SOUND", "JET_FX", "SOUND_MIX", "GUN", "SPEED" }
 local SETTINGS_FILE = "AVION_PANEL_reglages.json"
@@ -1027,6 +1029,14 @@ local function buildPanel()
 	end
 	local buildPage = box(card,"Build",0,CONTENT_Y,WIDTH,500,C.dark,1)          -- rempli par AUTOBUILD.luau
 	addTab(1, "Autobuild", buildPage)
+	-- seulement si AUTOBUILD ne s'ouvre pas : l'erreur reste lisible, un clic relance
+	local buildNote = box(buildPage,"Erreur",14,8,360,170,C.dark,0.05,12,true)
+	buildNote.Visible, buildNote.ZIndex = false, 20
+	edge(buildNote,C.bad,0.55)
+	caption(buildNote,"AUTOBUILD DID NOT START",16,10,328,20,12,C.bad,BOLD)
+	local buildError = caption(buildNote,"",16,34,328,92,13,C.text,REGULAR)
+	buildError.TextWrapped = true
+	caption(buildNote,"Click here to try again",16,136,328,24,14,C.accent,BOLD)
 	for i, definition in ipairs(PAGES) do
 		local page = box(card,definition[1],14,205,360,327,C.dark,1)
 		addTab(i + 1, definition[1], page)
@@ -1173,9 +1183,9 @@ local function buildPanel()
 	place()
 	setDaylight(CONFIG.DAYLIGHT)
 
-	return setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus
+	return setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError
 end
-local setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus = buildPanel()
+local setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError = buildPanel()
 
 env.PlaneAssistStop = function()
 	alive = false
@@ -1196,6 +1206,49 @@ end
 env.PlanePanel = { testGun = function(on) trigger = on end, bullets = bullets, rigs = rigs, setMix = setMix, mixes = MIXES, set = setOption, config = CONFIG, card = card, gui = gui, showPage = showPage, buildPage = buildPage, buildStatus = setBuildStatus }
 stop.Activated:Connect(function() if env.PlaneAssistStop then env.PlaneAssistStop() end end)
 say("Running, looking for your plane", "idle")
+
+-- onglet Autobuild : LANCER l'ouvre juste apres ce panneau ; sinon le panneau le telecharge lui-meme
+local function fetchAutobuild()
+	local problem
+	for attempt = 1, 3 do
+		local done, ok, text = false, false, nil
+		task.spawn(function()
+			ok, text = pcall(function() return game:HttpGet(CONFIG.AUTOBUILD_URL) end)
+			done = true
+		end)
+		local start = os.clock()
+		while not done and os.clock() - start < CONFIG.AUTOBUILD_TIMEOUT do task.wait(0.1) end
+		if ok and type(text) == "string" and #text > 1000 then return text end
+		problem = not done and "no answer from GitHub" or ok and "unexpected answer from GitHub" or tostring(text)
+		task.wait(attempt)
+	end
+	return nil, "download failed: " .. problem
+end
+local function autobuildHere() return env.Autobuild ~= nil and env.Autobuild.card == card end
+local loadingBuild = false
+local function loadAutobuild()
+	if loadingBuild or not alive or autobuildHere() then return end
+	loadingBuild = true
+	buildNote.Visible = false
+	setBuildStatus("Loading Autobuild...", "work")
+	local source, problem = fetchAutobuild()
+	if source and alive and not autobuildHere() then
+		local run, syntax = loadstring(source, "AUTOBUILD.luau")
+		if run then
+			local ok, err = pcall(run)
+			problem = not ok and tostring(err) or not autobuildHere() and "it stopped before opening" or nil
+		else
+			problem = tostring(syntax)
+		end
+	end
+	loadingBuild = false
+	if not alive or autobuildHere() and not problem then return end
+	warn("[F/A-18] AUTOBUILD: " .. tostring(problem))
+	setBuildStatus("Autobuild did not start", "bad")
+	buildError.Text, buildNote.Visible = tostring(problem), true
+end
+buildNote.Activated:Connect(loadAutobuild)
+task.delay(CONFIG.AUTOBUILD_GRACE, loadAutobuild)
 
 task.spawn(function()
 	local seen = setmetatable({}, { __mode = "k" })   -- par siege : dernier nombre de blocs, controles stables, essais
