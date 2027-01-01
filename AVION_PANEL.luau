@@ -981,7 +981,7 @@ local function buildPanel()
 		readings[i] = fit(caption(instruments,"-",x+4,23,112,33,24,C.accent,BOLD,CENTER),24)
 	end
 
-	local pages, tabs = {}, {}
+	local pages, tabs, instrumentsFrom = {}, {}, {}
 	local TAB = 88.5
 	local nav = box(card,"Navigation",14,84,360,40,C.dark,0.32,11)
 	local selected = box(nav,"Selection",3,3,TAB,34,C.accent,0.8,9)
@@ -992,7 +992,7 @@ local function buildPanel()
 	local function showPage(index)
 		if not pages[index] then return end
 		current = index
-		instruments.Visible = index > 1
+		instruments.Visible = index > 1 and instrumentsFrom[index] ~= false
 		drawStatus()
 		resize()
 		place(card.Position.X.Offset, card.Position.Y.Offset)
@@ -1001,6 +1001,25 @@ local function buildPanel()
 			tabs[i].TextColor3 = i == index and C.accent or C.dim
 		end
 		animate(selected,{Position = pos(3+(index-1)*TAB,3)})
+	end
+	-- onglet ajoute par un autre script : une page vide, les onglets se resserrent
+	local function addPage(name, height)
+		for i, tab in ipairs(tabs) do if tab.Text == name then pages[i]:ClearAllChildren() showPage(i) return pages[i], i end end
+		local index = #pages + 1
+		local page = box(card,name,0,CONTENT_Y,WIDTH,height,C.dark,1)
+		page.Visible = false
+		HEIGHTS[index], FOLDED[index] = math.min(CONTENT_Y + height + 54, HEIGHTS[1]), FOLDED[1]
+		local tab = box(nav,"Onglet",0,3,TAB,34,C.text,1,9,true)
+		tabs[index], pages[index] = caption(tab,name,0,0,TAB,34,13,C.dim,BOLD,CENTER), page
+		tab.Activated:Connect(function() showPage(index) end)
+		TAB = 354 / index
+		for i, text in ipairs(tabs) do
+			text.Parent.Position, text.Parent.Size, text.Size, text.TextSize = pos(3+(i-1)*TAB,3), pos(TAB,34), pos(TAB,34), 13
+		end
+		selected.Size = pos(TAB,34)
+		instrumentsFrom[index] = false
+		showPage(index)
+		return page, index
 	end
 	local toggles, onChange = {}, function() end
 	local restoreActions = { INVINCIBLE = function(on) if not on then restoreTouch() end end, DAYLIGHT = setDaylight }
@@ -1153,7 +1172,7 @@ local function buildPanel()
 		folded = not folded
 		foldBar.Visible = folded
 		resize()
-		nav.Visible = not folded or current > 1
+		nav.Visible = not folded or (current > 1 and instrumentsFrom[current] ~= false)
 		footer.Visible = not folded
 	end)
 	overPanel = function(x, y)
@@ -1183,9 +1202,9 @@ local function buildPanel()
 	place()
 	setDaylight(CONFIG.DAYLIGHT)
 
-	return setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError
+	return setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError, addPage
 end
-local setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError = buildPanel()
+local setOption, paintToggle, setMix, showPage, card, gui, stop, buildPage, setBuildStatus, buildNote, buildError, addPage = buildPanel()
 
 env.PlaneAssistStop = function()
 	alive = false
@@ -1203,7 +1222,7 @@ env.PlaneAssistStop = function()
 	gui:Destroy()
 	env.PlaneAssistStop, env.PlanePanel = nil, nil
 end
-env.PlanePanel = { testGun = function(on) trigger = on end, bullets = bullets, rigs = rigs, setMix = setMix, mixes = MIXES, set = setOption, config = CONFIG, card = card, gui = gui, showPage = showPage, buildPage = buildPage, buildStatus = setBuildStatus }
+env.PlanePanel = { testGun = function(on) trigger = on end, bullets = bullets, rigs = rigs, setMix = setMix, mixes = MIXES, set = setOption, config = CONFIG, card = card, gui = gui, showPage = showPage, addPage = addPage, buildPage = buildPage, buildStatus = setBuildStatus }
 stop.Activated:Connect(function() if env.PlaneAssistStop then env.PlaneAssistStop() end end)
 say("Running, looking for your plane", "idle")
 
