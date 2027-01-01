@@ -493,9 +493,10 @@ end
 local function listBuilds()
 	local out, seen = {}, {}
 	for _, folderName in ipairs(CONFIG.FOLDERS) do
-		if folderName == "" or (isfolder and isfolder(folderName)) then
+		local known, exists = pcall(function() return folderName == "" or isfolder(folderName) end)          -- selon l'executeur, un dossier absent peut etre une erreur
+		if known and exists then
 			local ok, files = pcall(listfiles, folderName)
-			for _, path in ipairs(ok and files or {}) do
+			for _, path in ipairs(ok and type(files) == "table" and files or {}) do
 				path = tostring(path)
 				if path:lower():sub(-6) == ".build" and not seen[path] then
 					seen[path] = true
@@ -509,12 +510,20 @@ local function listBuilds()
 end
 -- un seul telechargement a la fois : deux HttpGet simultanes se perdent ou font planter MacSploit
 local fetching = false
-local function fetch(url)
-	local limit = os.clock() + 20
+local function fetch(url, seconds)
+	local limit = os.clock() + 60
 	while fetching and os.clock() < limit do task.wait() end
-	fetching = true
-	local ok, text = pcall(function() return game:HttpGet(url) end)
-	fetching = false
+	local request = {}          -- une demande abandonnee qui finit plus tard ne libere pas la suivante
+	fetching = request
+	local done, ok, text = false, false, nil
+	task.spawn(function()
+		ok, text = pcall(function() return game:HttpGet(url) end)
+		done = true
+	end)
+	local start = os.clock()
+	while not done and os.clock() - start < (seconds or 45) do task.wait() end
+	if fetching == request then fetching = false end
+	if not done then error("no answer from the server", 0) end
 	if not ok then error(text, 0) end
 	return text
 end
@@ -522,11 +531,16 @@ end
 local ONLINE = {
 	API = "https://api.github.com/repos/Lenox31/F-A-18/contents/plans?ref=main",
 	RAW = "https://raw.githubusercontent.com/Lenox31/F-A-18/main/plans/",
-	DEFAULT = { "AVION_TRAIN" },          -- si GitHub refuse de donner la liste (60 demandes par heure)
+	DEFAULT = { "AVION_TRAIN" },          -- affiches tout de suite, et gardes si GitHub ne donne pas la liste (60 demandes par heure)
 }
+local function defaultOnline()
+	local out = {}
+	for i, name in ipairs(ONLINE.DEFAULT) do out[i] = { path = ONLINE.RAW .. name .. ".Build", name = name, online = true } end
+	return out
+end
 local function listOnline()
 	local out = {}
-	local ok, files = pcall(function() return HttpService:JSONDecode(fetch(ONLINE.API)) end)
+	local ok, files = pcall(function() return HttpService:JSONDecode(fetch(ONLINE.API, 10)) end)
 	if ok and type(files) == "table" then
 		for _, file in ipairs(files) do
 			if type(file) == "table" and type(file.name) == "string" and type(file.download_url) == "string" and file.name:lower():sub(-6) == ".build" then
@@ -534,16 +548,23 @@ local function listOnline()
 			end
 		end
 	end
-	if #out == 0 then
-		for _, name in ipairs(ONLINE.DEFAULT) do out[#out + 1] = { path = ONLINE.RAW .. name .. ".Build", name = name, online = true } end
-	end
-	return out
+	return #out > 0 and out or defaultOnline()
 end
 local onlineText = {}
 local function readEntry(entry)
 	if not entry.online then return readfile(entry.path) end
-	onlineText[entry.path] = onlineText[entry.path] or fetch(entry.path)
-	return onlineText[entry.path]
+	local problem
+	for attempt = 1, 3 do
+		if onlineText[entry.path] then return onlineText[entry.path] end
+		local ok, text = pcall(fetch, entry.path)
+		if ok and type(text) == "string" and text:find("LP_BUILD", 1, true) then
+			onlineText[entry.path] = text
+			return text
+		end
+		problem = ok and "unexpected answer" or tostring(text)
+		if attempt < 3 then task.wait(attempt) end
+	end
+	error(problem, 0)
 end
 -- plan enregistre hors du terrain : on le recentre et on le pose au sol
 local function recenter(items)
@@ -753,7 +774,7 @@ ui.refresh = function()
 	go.BackgroundColor3 = state.busy and C.bad or state.items and C.accent or C.track
 end
 
-local builds, rows, online, choice = {}, {}, {}, 0
+local builds, rows, online, choice = {}, {}, defaultOnline(), 0
 local function choose(entry)
 	if state.busy then return end
 	choice += 1
@@ -762,7 +783,7 @@ local function choose(entry)
 	local ok, text = pcall(readEntry, entry)
 	if mine ~= choice or state.busy then return end          -- un autre plan a ete choisi pendant le telechargement
 	local good, problem = false, "unreadable file"
-	if ok then good, problem = loadText(text, entry.name) elseif entry.online then problem = "download failed" end
+	if ok then good, problem = loadText(text, entry.name) elseif entry.online then problem = "download failed (" .. tostring(text) .. ")" end
 	if not good then onlineText[entry.path] = nil end
 	state.path = good and entry.path or state.path
 	ui.status(good and (state.moved and "Plan centred on your plot" or "Plan ready") or entry.name .. ": " .. tostring(problem), good and "good" or "bad")
@@ -794,20 +815,31 @@ local function drawList()
 	end
 	list.CanvasSize = pos(0, 8 + #rows * 34)
 end
-local function gather()
+local offline = {}
+local function showBuilds()
 	builds = table.clone(online)
-	for _, entry in ipairs(listBuilds()) do builds[#builds + 1] = entry end
+	for _, entry in ipairs(offline) do builds[#builds + 1] = entry end
 	drawList()
 end
+local function gather()
+	offline = listBuilds()
+	showBuilds()
+end
 local function rescan()
-	gather()
-	if not state.busy then ui.status(#builds .. (#builds == 1 and " plan found" or " plans found"), "idle") end
+	showBuilds()          -- les plans en ligne d'abord : ils ne dependent pas des fichiers de l'executeur
+	local function found() if not state.busy then ui.status(#builds .. (#builds == 1 and " plan found" or " plans found"), "idle") end end
+	found()
+	local first = choice
+	task.spawn(function()
+		gather()
+		if choice == first then found() end
+	end)
 	task.spawn(function()
 		local before = choice
 		local found = listOnline()
 		if not env.Autobuild or env.Autobuild.card ~= card then return end
 		online, onlineText = found, {}
-		gather()
+		showBuilds()
 		if not state.busy and choice == before then ui.status(#builds .. (#builds == 1 and " plan found" or " plans found"), "idle") end
 	end)
 end
